@@ -133,6 +133,12 @@ export function buildReceiptBytes(data: EscPosReceiptData): Uint8Array {
         out.push(ESC, 0x61, 0x00);
     }
 
+    // JuTech Solutions Ltd attribution (centered)
+    out.push(ESC, 0x61, 0x01);
+    out.push(ESC, 0x21, 0x00);
+    line("Built by JuTech Solutions Ltd");
+    out.push(ESC, 0x61, 0x00);
+
     // Feed + full cut
     out.push(LF, LF, LF);
     out.push(GS, 0x56, 0x42, 0x00); // GS V B 0  feed and full cut

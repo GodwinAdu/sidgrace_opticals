@@ -1,8 +1,12 @@
 <#
   Send a clean ESC/POS test receipt directly to the printer on the LAN.
-  No admin / no subnet juggling - the printer is at 192.168.1.158 on our network.
+  Pings the whole /24 to populate ARP, then reports:
+   - the full ARP table,
+   - any entry matching the printer MAC (00-61-7B-FB-41-E5),
+   - any host with print port 9100 open.
+  Writes results to a log and prints them. No admin needed.
 #>
-param([string]$Ip = "192.168.1.158", [int]$Port = 9100)
+param([string]$Ip = "192.168.1.100", [int]$Port = 9100)
 
 $log = "$env:TEMP\print-receipt-test.log"; "" | Out-File $log
 try {

@@ -114,6 +114,36 @@ export function MediraHero() {
               </span>
             ))}
           </motion.div>
+
+          {/* JuTech Solutions Ltd - Developer attribution */}
+          <motion.div variants={item} className="mt-12 pt-8 border-t border-white/10">
+            <div className="flex flex-col items-center gap-3 text-center">
+              <p className="text-sm font-medium text-teal-200">Developed by</p>
+              <p className="text-lg font-bold text-white">JuTech Solutions Ltd</p>
+              <div className="flex items-center gap-4 text-sm text-teal-100/80">
+                <a
+                  href="https://jutchhub.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-1.5 hover:text-white transition-colors"
+                >
+                  <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                  </svg>
+                  https://jutchhub.com
+                </a>
+                <a
+                  href="mailto:info@jutechhub.com"
+                  className="flex items-center gap-1.5 hover:text-white transition-colors"
+                >
+                  <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                  </svg>
+                  info@jutechhub.com
+                </a>
+              </div>
+            </div>
+          </motion.div>
         </motion.div>
 
         {/* Right: product-style card */}

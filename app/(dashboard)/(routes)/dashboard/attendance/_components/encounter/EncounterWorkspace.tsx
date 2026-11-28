@@ -217,6 +217,11 @@ function EncounterWorkspaceInner({
                     <ClinicalSummaryRail admission={admission} />
                 </div>
             </div>
+
+            {/* JuTech attribution printed on the receipt (browser print path). */}
+            <div className="print:block hidden mt-8 pt-6 border-t border-gray-200 dark:border-gray-700 text-center text-sm text-gray-500 dark:text-gray-400">
+                Built by JuTech Solutions Ltd
+            </div>
         </div>
     );
 }

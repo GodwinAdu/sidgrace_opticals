@@ -22,6 +22,7 @@
 import { toast } from "sonner";
 import { FileDown, Loader2, Printer, Save as SaveIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useRouter } from "next/navigation";
 import { updateAttendance } from "@/lib/actions/attendance.actions";
 import { useEncounter } from "./EncounterProvider";
 import SignEncounterButton from "./SignEncounterButton";
@@ -44,19 +45,30 @@ export default function EncounterFooter() {
     const { attendance, saving, dirty } = state;
 
     const attendanceId = attendance._id ? String(attendance._id) : undefined;
+    const router = useRouter();
 
     const handleSave = async () => {
         if (!canEdit || !attendanceId || saving) return;
+
+        // Optimistic: mark saving immediately so UI reflects in-flight state.
         setSaving();
+        const before = attendance;
         try {
             const result = await updateAttendance(attendanceId, buildSavePayload(attendance));
-            setSaved((result as AttendanceData) ?? undefined);
+            // Reconcile server truth into local state, preserving already-populated fields
+            // (e.g. patientId object) that the server response doesn't include.
+            const merged = result ? { ...attendance, ...result, patientId: attendance.patientId } : attendance;
+            setSaved(merged as AttendanceData);
             toast.success("Visit saved", {
                 description: "The encounter record was saved. Visit status is unchanged.",
             });
+            // Revalidate so the server-side Next cache matches, and refresh the
+            // current page so any derived/live data re-fetches without a manual reload.
+            try { router.refresh(); } catch { /* router.refresh may be unavailable outside navigation */ }
         } catch (error) {
             console.error("Failed to save encounter:", error);
-            setSaved(attendance);
+            // Roll back to the pre-save state on failure so nothing is silently lost.
+            setSaved(before);
             toast.error("Save failed", {
                 description: "Your changes were not saved. Please try again.",
             });
