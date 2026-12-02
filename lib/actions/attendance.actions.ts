@@ -248,7 +248,9 @@ async function _getAllAttendances(user: User) {
             .populate([{
                 path: 'patientId',
                 model: Patient,
-                select: 'fullName'
+                // OPD rebuilds today's list from these rows, so it needs the
+                // details it shows (age, gender, phone, folder id).
+                select: 'fullName dob gender phone patientId'
             }, {
                 path: 'createdBy',
                 model: Staff,

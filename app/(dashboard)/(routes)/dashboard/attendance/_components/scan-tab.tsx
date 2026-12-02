@@ -71,6 +71,10 @@ export default function ScanTab({ initialData, onSave, onChange, autoSave = fals
         if (fileArray.length === 0) return;
         if (!patientId) return toast.error("No patient linked to this visit.");
         setUploading(true);
+        // Accumulate across the loop: `scanData` from this render is stale after the
+        // first upload, so building from it kept only the LAST image of a multi-select.
+        let urls = [...(scanData.imageUrls || [])];
+        let uploaded = 0;
         try {
             for (const file of fileArray) {
                 if (file.size > MAX_FILE_SIZE) {
@@ -81,11 +85,13 @@ export default function ScanTab({ initialData, onSave, onChange, autoSave = fals
                 fd.append("file", file);
                 fd.append("keyHint", patientId);
                 const res = await uploadFile(fd);
-                const next = { ...scanData, imageUrls: [...(scanData.imageUrls || []), res.url] };
+                urls = [...urls, res.url];
+                uploaded++;
+                const next = { ...scanData, imageUrls: urls };
                 setScanData(next);
                 onChange?.(next);
             }
-            toast.success(`${fileArray.length} file(s) uploaded`);
+            if (uploaded) toast.success(`${uploaded} image${uploaded === 1 ? "" : "s"} uploaded`);
         } catch (e) {
             toast.error(friendlyError(e, "Upload failed"));
         } finally {
@@ -118,7 +124,13 @@ export default function ScanTab({ initialData, onSave, onChange, autoSave = fals
                     alt={`Scan ${idx + 1}`}
                     className="w-full h-40 object-cover cursor-pointer"
                     onError={(e) => {
-                        (e.target as HTMLImageElement).src = "https://via.placeholder.com/300x200?text=Image+not+available";
+                        // Local fallback (the old external placeholder site needs internet).
+                        const img = e.target as HTMLImageElement;
+                        if (img.dataset.failed) return;
+                        img.dataset.failed = "1";
+                        img.src = "data:image/svg+xml;utf8," + encodeURIComponent(
+                            '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="100%" height="100%" fill="#f3f4f6"/><text x="50%" y="50%" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="14" fill="#6b7280">Image not available</text></svg>',
+                        );
                     }}
                 />
                 {!readOnly && (

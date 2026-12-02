@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useCallback } from "react"
+import { useState, useCallback, useEffect } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
@@ -238,12 +238,71 @@ const getTrendIndicator = (value: number, normalMin: number, normalMax: number) 
     }
 }
 
-export function OpdPatientManagement() {
+// One row from getAllAttendances (today's visits): the raw attendance document
+// with `patientId` populated (fullName, dob, gender, phone, patientId) or null.
+type ServerAttendanceRow = {
+    _id: string
+    status?: string
+    date?: string
+    createdAt?: string
+    visitType?: string
+    priority?: string
+    vitals?: { bloodPressure?: string; pulse?: number; temperature?: number; respiratoryRate?: number } | null
+    patientId?: { _id?: string; fullName?: string; dob?: string; gender?: string; phone?: string; patientId?: string } | null
+}
+
+const hasRecordedVitals = (v: ServerAttendanceRow["vitals"]) =>
+    !!v && (!!(v.bloodPressure && v.bloodPressure !== "0/0") || !!v.pulse || !!v.temperature || !!v.respiratoryRate)
+
+// Build the OPD list row for a visit already saved on the server, so the list
+// survives a page reload and is the same on every PC.
+const toAttendancePatient = (row: ServerAttendanceRow): AttendancePatient => {
+    const p = row.patientId ?? null
+    const vitalsDone = hasRecordedVitals(row.vitals)
+    const status: AttendancePatient["status"] =
+        row.status === "completed" || vitalsDone ? "completed" : row.status === "ongoing" ? "in-progress" : "waiting"
+    const priority = row.priority || "normal"
+    return {
+        _id: String(row._id),
+        patientRefId: p?._id ? String(p._id) : undefined,
+        fullName: p?.fullName ?? "Unknown patient",
+        dob: p?.dob,
+        gender: p?.gender,
+        phone: p?.phone,
+        patientId: p?.patientId,
+        priority,
+        visitType: row.visitType || "",
+        vitals: null,
+        eyeTest: null,
+        checkInTime: new Date(row.date || row.createdAt || Date.now()),
+        estimatedWaitTime: priority === "urgent" ? 5 : priority === "high" ? 15 : 30,
+        status,
+    }
+}
+
+export function OpdPatientManagement({ initialAttendances = [] }: { initialAttendances?: ServerAttendanceRow[] }) {
 
     const router = useRouter()
     const [searchQuery, setSearchQuery] = useState("")
     const [searchResults, setSearchResults] = useState<Patient[]>([])
-    const [attendanceList, setAttendanceList] = useState<AttendancePatient[]>([])
+    const [attendanceList, setAttendanceList] = useState<AttendancePatient[]>(() =>
+        (initialAttendances ?? []).map(toAttendancePatient),
+    )
+
+    // Keep the list in step with the server (router.refresh() after check-in or
+    // save sends fresh rows). Values recorded in this tab are kept for display.
+    useEffect(() => {
+        setAttendanceList((prev) => {
+            const local = new Map(prev.map((p) => [p._id, p]))
+            return (initialAttendances ?? []).map((row) => {
+                const next = toAttendancePatient(row)
+                const mine = local.get(next._id)
+                return mine
+                    ? { ...next, vitals: mine.vitals, eyeTest: mine.eyeTest, priority: mine.priority || next.priority, status: mine.status === "completed" ? "completed" : next.status }
+                    : next
+            })
+        })
+    }, [initialAttendances])
     const [selectedPatient, setSelectedPatient] = useState<AttendancePatient | null>(null)
     const [isSearching, setIsSearching] = useState(false)
     const [isAddingToAttendance, setIsAddingToAttendance] = useState(false)
@@ -389,9 +448,10 @@ export function OpdPatientManagement() {
                 description: `${patient.fullName} has been added to today's attendance list.`,
             })
 
-            // Refresh server components (e.g. the Today's Attendance dialog) so
-            // the freshly persisted visit shows up.
-            window.location.reload()
+            // Refresh server data (Today's Attendance dialog and this list) WITHOUT
+            // a full page reload. A reload wiped the patient from the list before
+            // vitals could be entered, and re-adding was then refused as a duplicate.
+            router.refresh()
         } catch (error) {
             console.log("Failed to check in patient", error)
             toast.error("Could not check in patient", { description: friendlyError(error) })
@@ -564,7 +624,7 @@ export function OpdPatientManagement() {
             router.refresh()
 
             toast.success("Patient data recorded", {
-                description: `Vital signs and eye test results for ${savedName} have been saved. Ready for the next patient.`,
+                description: `Vital signs  results for ${savedName} have been saved. Ready for the next patient.`,
             })
         } catch (error) {
             console.log(error)

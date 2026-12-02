@@ -19,7 +19,7 @@ const page = async() => {
         </div>
         <Separator />
         <div className="py-4">
-          <OpdPatientManagement />
+          <OpdPatientManagement initialAttendances={attendances} />
         </div>
       </div>
     </main>
