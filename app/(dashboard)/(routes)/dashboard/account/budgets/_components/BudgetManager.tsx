@@ -38,6 +38,7 @@ import {
     updateBudget,
     deleteBudget,
 } from "@/lib/actions/accounting/budget.actions";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 interface Populated {
     _id?: string;
@@ -178,7 +179,7 @@ export default function BudgetManager({
                 setOpen(false);
                 router.refresh();
             } catch (error) {
-                toast.error(error instanceof Error ? error.message : "Something went wrong");
+                toast.error(friendlyError(error, "Something went wrong. Please try again."));
             }
         });
     };
@@ -191,7 +192,7 @@ export default function BudgetManager({
                 toast.success("Budget deleted");
                 router.refresh();
             } catch (error) {
-                toast.error(error instanceof Error ? error.message : "Budget cannot be deleted");
+                toast.error(friendlyError(error, "Budget cannot be deleted"));
             } finally {
                 setBusyId(null);
             }

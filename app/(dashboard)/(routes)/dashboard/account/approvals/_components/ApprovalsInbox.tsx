@@ -24,6 +24,7 @@ import {
     type ChainStep,
 } from "@/lib/accounting/approvals";
 import { approve, reject } from "@/lib/actions/accounting/expense.actions";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 interface Populated {
     _id?: string;
@@ -92,7 +93,7 @@ export default function ApprovalsInbox({
                 router.refresh();
             } catch (error) {
                 toast.error(
-                    error instanceof Error ? error.message : "You cannot approve this expense",
+                    friendlyError(error, "You cannot approve this expense"),
                 );
             } finally {
                 setBusyId(null);
@@ -113,7 +114,7 @@ export default function ApprovalsInbox({
                 router.refresh();
             } catch (error) {
                 toast.error(
-                    error instanceof Error ? error.message : "You cannot reject this expense",
+                    friendlyError(error, "You cannot reject this expense"),
                 );
             } finally {
                 setBusyId(null);

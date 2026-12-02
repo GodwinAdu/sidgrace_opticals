@@ -43,6 +43,7 @@ import {
     type RequisitionStatus,
     type PurchaseOrderStatus,
 } from "@/lib/clinical/procurement";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 /* ─────────────────────────────── Types (lite) ───────────────────────────── */
 
@@ -169,7 +170,7 @@ export function ProcurementManager({ requisitions, purchaseOrders, grns, supplie
             resetReqForm();
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setCreatingReq(false);
         }
@@ -182,7 +183,7 @@ export function ProcurementManager({ requisitions, purchaseOrders, grns, supplie
             toast.success(`Requisition ${reqStatusLabel(to).toLowerCase()}`);
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }
@@ -195,7 +196,7 @@ export function ProcurementManager({ requisitions, purchaseOrders, grns, supplie
             toast.success("Requisition removed");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }
@@ -211,7 +212,7 @@ export function ProcurementManager({ requisitions, purchaseOrders, grns, supplie
             setPoReqId(""); setPoSupplierId("");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setIssuingPo(false);
         }
@@ -224,7 +225,7 @@ export function ProcurementManager({ requisitions, purchaseOrders, grns, supplie
             toast.success(`Purchase order ${poStatusLabel(to).toLowerCase()}`);
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }
@@ -237,7 +238,7 @@ export function ProcurementManager({ requisitions, purchaseOrders, grns, supplie
             toast.success("Purchase order removed");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }
@@ -250,7 +251,7 @@ export function ProcurementManager({ requisitions, purchaseOrders, grns, supplie
             toast.success("Goods received, stock updated");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }

@@ -38,6 +38,7 @@ import {
 } from "@/lib/actions/attendance.actions";
 import { useEncounter } from "./EncounterProvider";
 import type { AttendanceData, PreviousVisit } from "./types";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 export interface PreviousVisitPickerProps {
     /**
@@ -126,7 +127,7 @@ export default function PreviousVisitPicker({
                 setActiveVisitId("");
             }
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Could not load the selected visit");
+            toast.error(friendlyError(e, "Could not load the selected visit"));
             setActiveVisitId("");
         } finally {
             setLoadingVisitId(null);

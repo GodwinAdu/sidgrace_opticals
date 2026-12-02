@@ -28,6 +28,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { CardContent, Card } from "@/components/ui/card";
 import { updateChartAccount } from "@/lib/actions/accounting/chart-account.actions";
 import { toast } from "sonner";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 const TYPE_LABEL: Record<string, string> = {
     asset: "Asset",
@@ -106,7 +107,7 @@ export function EditAccount({
         } catch (error) {
             console.error("error updating chart account", error);
             toast.error("Something went wrong", {
-                description: error instanceof Error ? error.message : "Please try again later.",
+                description: friendlyError(error, "Please try again later."),
             });
         }
     }

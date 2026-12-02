@@ -16,6 +16,7 @@ import { useRouter, usePathname } from "next/navigation";
 import { Loader2, Plus, Search, User2, Trash2, CheckCircle2 } from "lucide-react";
 import { fetchPatientBySearch } from "@/lib/actions/patient.actions";
 import { createClaim, updateClaim, deleteClaim } from "@/lib/actions/insurance.actions";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 interface Claim {
     _id: string;
@@ -113,7 +114,7 @@ export function ClaimsManager({ claims }: { claims: Claim[] }) {
             toast.success("Claim approved in full");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }

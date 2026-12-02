@@ -38,6 +38,7 @@ import {
     type AssetStatus,
     type MaintenanceState,
 } from "@/lib/clinical/assets";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 /* ─────────────────────────────── Types (lite) ───────────────────────────── */
 
@@ -163,7 +164,7 @@ export function AssetManager({ assets }: Props) {
             resetForm();
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setCreating(false);
         }
@@ -176,7 +177,7 @@ export function AssetManager({ assets }: Props) {
             toast.success(`Asset marked ${statusLabel(to).toLowerCase()}`);
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }
@@ -195,7 +196,7 @@ export function AssetManager({ assets }: Props) {
             setServiceDesc("");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }
@@ -208,7 +209,7 @@ export function AssetManager({ assets }: Props) {
             toast.success("Asset removed");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }

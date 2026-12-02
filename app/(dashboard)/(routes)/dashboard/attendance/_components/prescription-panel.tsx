@@ -13,6 +13,7 @@ import {
 import { Loader2, Plus, Pill, X, Send } from "lucide-react";
 import { fetchDrugProducts } from "@/lib/actions/inventory-product.actions";
 import { createPrescription, getPrescriptionsByVisit } from "@/lib/actions/prescription.actions";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 interface Drug { _id: string; name: string; salePrice?: number; quantity?: number; strength?: string; form?: string }
 interface Item {
@@ -102,7 +103,7 @@ export function PrescriptionPanel({
             setRows([]);
             load();
             router.refresh();
-        } catch (e) { toast.error(e instanceof Error ? e.message : "Something went wrong"); } finally { setSaving(false); }
+        } catch (e) { toast.error(friendlyError(e, "Something went wrong. Please try again.")); } finally { setSaving(false); }
     };
 
     if (loading) return <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>;

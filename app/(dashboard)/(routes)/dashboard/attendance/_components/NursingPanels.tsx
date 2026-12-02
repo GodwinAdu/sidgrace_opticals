@@ -19,6 +19,7 @@ import { Badge } from "@/components/ui/badge";
 import { addNursingNote, addMedicationAdmin, addIntakeOutput, addCarePlanItem, updateCarePlanItem } from "@/lib/actions/nursing.actions";
 import { addIcuChartEntry, getIcuChart } from "@/lib/actions/icu.actions";
 import { ICU_ENTRY_TYPES, orderTimeline, type IcuEntryType, type IcuTimelineEntry } from "@/lib/clinical/icu";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 const when = (d?: string) => (d ? new Date(d).toLocaleString() : "");
 
@@ -47,7 +48,7 @@ export function NursingNotesPanel({
             setText("");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setSaving(false);
         }
@@ -116,7 +117,7 @@ export function MedicationAdminPanel({
             setDrugName(""); setDose(""); setRoute("oral"); setNote("");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setSaving(false);
         }
@@ -207,7 +208,7 @@ export function IntakeOutputPanel({
             setKind(""); setAmount("");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setSaving(false);
         }
@@ -313,7 +314,7 @@ export function CarePlanPanel({
             setProblem(""); setGoal(""); setInterventions("");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setSaving(false);
         }
@@ -327,7 +328,7 @@ export function CarePlanPanel({
             toast.success("Care-plan item updated");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }
@@ -544,7 +545,7 @@ export function IcuChartPanel({
             toast.success("ICU observation recorded");
             await load();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setSaving(false);
         }

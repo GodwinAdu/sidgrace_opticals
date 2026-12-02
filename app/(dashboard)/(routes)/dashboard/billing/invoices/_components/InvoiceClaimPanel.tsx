@@ -8,6 +8,7 @@ import { useRouter, usePathname } from "next/navigation";
 import { Loader2, ShieldPlus } from "lucide-react";
 import { formatMoney } from "@/lib/utils";
 import { createClaimFromInvoice } from "@/lib/actions/insurance.actions";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 interface Claim {
     _id: string;
@@ -54,7 +55,7 @@ export function InvoiceClaimPanel({
             toast.success("Insurance claim raised");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setCreating(false);
         }

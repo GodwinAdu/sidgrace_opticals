@@ -67,7 +67,7 @@ export const CellAction: React.FC<CellActionProps> = ({ data }) => {
                     <>
 
                         <DropdownMenuItem asChild>
-                            <Link href={`/dashboard/manager-user/department/${data._id}`}>
+                            <Link href={`/dashboard/manage-user/department/${data._id}`}>
                                 <Edit className="mr-2 h-4 w-4" /> Update
                             </Link>
                         </DropdownMenuItem>

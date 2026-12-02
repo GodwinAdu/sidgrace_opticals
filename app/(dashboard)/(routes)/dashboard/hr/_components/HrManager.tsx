@@ -53,6 +53,7 @@ import {
     type LeaveStatus,
     type LeaveType,
 } from "@/lib/clinical/hr";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 /* ─────────────────────────────── Types (lite) ───────────────────────────── */
 
@@ -336,7 +337,7 @@ function LeaveTab({
             setStaffId(""); setType("annual"); setStartDate(""); setEndDate(""); setReason("");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setCreating(false);
         }
@@ -349,7 +350,7 @@ function LeaveTab({
             toast.success(`Leave ${to}`);
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }
@@ -362,7 +363,7 @@ function LeaveTab({
             toast.success("Leave request removed");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }
@@ -512,7 +513,7 @@ function TimesheetTab({
             setStaffId(""); setDate(""); setClockIn(""); setClockOut(""); setHours(""); setNote("");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setCreating(false);
         }
@@ -525,7 +526,7 @@ function TimesheetTab({
             toast.success("Entry removed");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }
@@ -678,7 +679,7 @@ function PayrollTab({
             );
             toast.success(`Prefilled ${pre.length} staff line${pre.length === 1 ? "" : "s"} from compensation profiles`);
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Could not prefill");
+            toast.error(friendlyError(e, "Could not prefill"));
         } finally {
             setPrefilling(false);
         }
@@ -713,7 +714,7 @@ function PayrollTab({
             setPeriodLabel(""); setPeriodStart(""); setPeriodEnd(""); setLines([]);
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setRunning(false);
         }
@@ -726,7 +727,7 @@ function PayrollTab({
             toast.success("Payroll run posted to the ledger");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }
@@ -749,7 +750,7 @@ function PayrollTab({
             doc.save(`payslips-${r.runNumber || "run"}.pdf`);
             toast.success(`Downloaded ${slips.length} payslip${slips.length === 1 ? "" : "s"}`);
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Could not build payslips");
+            toast.error(friendlyError(e, "Could not build payslips"));
         } finally {
             setBusyId(null);
         }
@@ -762,7 +763,7 @@ function PayrollTab({
             toast.success("Payroll run deleted and ledger entry reversed");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }
@@ -992,7 +993,7 @@ function CompensationTab({ staff, busyId, setBusyId, router, path }: TabProps) {
             toast.success("Compensation profile saved");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }

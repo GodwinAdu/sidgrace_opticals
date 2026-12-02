@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { Loader2, Plus, Trash2, CalendarClock } from "lucide-react";
 import { createRoster, deleteRoster } from "@/lib/actions/roster.actions";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 interface StaffLite { _id: string; fullName?: string; role?: string; }
 interface Shift {
@@ -45,12 +46,12 @@ export function RosterManager({ staff, rosters }: { staff: StaffLite[]; rosters:
             toast.success("Shift scheduled");
             setStaffId(""); setDate(""); setRoom("");
             router.refresh();
-        } catch { toast.error("Something went wrong"); } finally { setSaving(false); }
+        } catch (e) { toast.error(friendlyError(e, "Something went wrong. Please try again.")); } finally { setSaving(false); }
     };
 
     const remove = async (id: string) => {
         try { setBusyId(id); await deleteRoster(id); toast.success("Shift removed"); router.refresh(); }
-        catch { toast.error("Something went wrong"); } finally { setBusyId(null); }
+        catch (e) { toast.error(friendlyError(e, "Something went wrong. Please try again.")); } finally { setBusyId(null); }
     };
 
     // group by date

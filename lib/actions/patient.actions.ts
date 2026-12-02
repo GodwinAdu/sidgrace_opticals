@@ -7,6 +7,7 @@ import { withAuth, type User } from '../helpers/auth';
 import { deleteDocument } from "./trash.actions";
 import History from "../models/history.models";
 import { getClinicName, sendSms } from "../helpers/sms";
+import { actionError } from "../helpers/action-error";
 
 
 interface FetchPatientsParams {
@@ -18,26 +19,32 @@ interface FetchPatientsParams {
 }
 
 
-async function _createPatient(user: User, values) {
+async function _createPatient(user: User, values:any) {
     try {
         if (!user) throw new Error("User not authenticated")
         await connectToDB();
 
+        // Treat empty / whitespace-only email as "not provided" so the duplicate
+        // check never fires for patients who don't have an email address.
+        const emailValue = values.email?.trim() || undefined;
+
         const [existingUserWithEmail, existingUserWithPhone] = await Promise.all([
-            Patient.findOne({ email: values.email }),
-            Patient.findOne({ phone: values.phone })
+            emailValue ? Patient.findOne({ email: emailValue }) : null,
+            values.phone ? Patient.findOne({ phone: values.phone }) : null,
         ]);
 
+        // Returned (not thrown) so the form can show the exact reason.
         if (existingUserWithEmail) {
-            throw new Error("Email is already registered");
+            return actionError(`The email ${emailValue} is already registered to ${existingUserWithEmail.fullName || "another patient"} (${existingUserWithEmail.patientId || "existing record"}). Search for that patient instead, or use a different email.`);
         }
 
         if (existingUserWithPhone) {
-            throw new Error("Phone number is already registered");
+            return actionError(`The phone number ${values.phone} is already registered to ${existingUserWithPhone.fullName || "another patient"} (${existingUserWithPhone.patientId || "existing record"}). Search for that patient instead, or use a different number.`);
         }
 
         const patient = new Patient({
             ...values,
+            email: emailValue,   // store undefined (not "") when no email given
             createdBy: user._id,
             updatedBy: user._id,
         });
@@ -320,22 +327,55 @@ async function _updatePatient(user: User, id: string, values: any) {
 
         await connectToDB();
 
-        const updatePatient = await Patient.findByIdAndUpdate(
+        if (!id || !/^[a-f0-9]{24}$/i.test(String(id))) {
+            return actionError("This patient record could not be found. Go back to the patient list and open it again.");
+        }
+
+        // Never let the form overwrite identity / bookkeeping fields.
+        const updates: Record<string, unknown> = { ...values };
+        for (const k of ["_id", "patientId", "originalId", "createdBy", "createdAt", "updatedAt", "registeredAt", "registeredInfo"]) {
+            delete updates[k];
+        }
+
+        // Same email/phone rules as registration, checked against OTHER patients.
+        const emailValue = typeof updates.email === "string" ? updates.email.trim() : "";
+        updates.email = emailValue || undefined;
+        const phoneValue = typeof updates.phone === "string" ? updates.phone.trim() : "";
+
+        const [emailClash, phoneClash] = await Promise.all([
+            emailValue ? Patient.findOne({ email: emailValue, _id: { $ne: id } }).select("fullName patientId") : null,
+            phoneValue ? Patient.findOne({ phone: phoneValue, _id: { $ne: id } }).select("fullName patientId") : null,
+        ]);
+        if (emailClash) {
+            return actionError(`The email ${emailValue} already belongs to ${emailClash.fullName || "another patient"} (${emailClash.patientId || "existing record"}).`);
+        }
+        if (phoneClash) {
+            return actionError(`The phone number ${phoneValue} already belongs to ${phoneClash.fullName || "another patient"} (${phoneClash.patientId || "existing record"}).`);
+        }
+
+        const $set: Record<string, unknown> = { updatedBy: user._id };
+        const $unset: Record<string, 1> = {};
+        for (const [k, v] of Object.entries(updates)) {
+            if (v === undefined) $unset[k] = 1;
+            else $set[k] = v;
+        }
+
+        const updatedPatient = await Patient.findByIdAndUpdate(
             id,
-            { $set: values },
+            Object.keys($unset).length ? { $set, $unset } : { $set },
             { new: true, runValidators: true }
         );
 
-        if (!updatePatient) {
-            console.log("Role not found");
-            return null;
+        if (!updatedPatient) {
+            return actionError("This patient record no longer exists. It may have been deleted.");
         }
 
-        console.log("Update successful");
-
-
+        return JSON.parse(JSON.stringify(updatedPatient));
     } catch (error) {
         console.log("error while updating patient", error)
+        if ((error as { name?: string })?.name === "ValidationError") {
+            return actionError("Some details are not valid. Check the date of birth, gender and phone fields.");
+        }
         throw error;
     }
 }

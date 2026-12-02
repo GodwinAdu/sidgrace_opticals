@@ -47,6 +47,7 @@ import { settlePatientOutstanding } from "@/lib/actions/payment.actions";
 import { uploadFile } from "@/lib/actions/upload.actions";
 import { getClinicSettings } from "@/lib/actions/clinic-settings.actions";
 import { formatMoney } from "@/lib/utils";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 function Spinner() {
     return (
@@ -91,7 +92,7 @@ export function VisitDentalNotesPanel({
             setList(res.dentalNotes || []); // update from server return (no full refresh)
             setForm({ teeth: "", subjective: "", objective: "", assessment: "", plan: "" });
             toast.success("Dental note added to this visit");
-        } catch { toast.error("Something went wrong"); } finally { setSaving(false); }
+        } catch (e) { toast.error(friendlyError(e, "Something went wrong. Please try again.")); } finally { setSaving(false); }
     };
 
     return (
@@ -180,7 +181,7 @@ export function VisitPerioPanel({
                 setNote(res.perioExam.note ?? note);
             }
             toast.success("Perio exam saved to this visit");
-        } catch { toast.error("Something went wrong"); } finally { setSaving(false); }
+        } catch (e) { toast.error(friendlyError(e, "Something went wrong. Please try again.")); } finally { setSaving(false); }
     };
 
     return (
@@ -259,7 +260,7 @@ export function VisitImagingPanel({
             setFileUrl(res.url);
             toast.success("File uploaded");
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Upload failed");
+            toast.error(friendlyError(e, "Upload failed"));
         } finally {
             setUploading(false);
         }
@@ -274,7 +275,7 @@ export function VisitImagingPanel({
             setList(res.dentalImaging || []); // update from server return (no full refresh)
             setTitle(""); setTooth(""); setFileUrl("");
             toast.success("Imaging added to this visit");
-        } catch { toast.error("Something went wrong"); } finally { setSaving(false); }
+        } catch (e) { toast.error(friendlyError(e, "Something went wrong. Please try again.")); } finally { setSaving(false); }
     };
 
     return (
@@ -632,7 +633,7 @@ export function VisitProductsPanel({
             toast.success("Products dispensed and added to the bill");
         } catch (e) {
             setRows(prev);
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally { setSaving(false); }
     };
 
@@ -968,7 +969,7 @@ export function VisitPaymentPanel({
             setInvoice(inv || null);
             if (inv) onBillingChange?.({ invoiceId: inv._id, invoiceNumber: inv.invoiceNumber });
             toast.success("Invoice generated");
-        } catch (e) { toast.error(e instanceof Error ? e.message : "Something went wrong"); } finally { setGenerating(false); }
+        } catch (e) { toast.error(friendlyError(e, "Something went wrong. Please try again.")); } finally { setGenerating(false); }
     };
 
     const pay = async () => {
@@ -982,7 +983,7 @@ export function VisitPaymentPanel({
             if (res?.invoice) setInvoice(res.invoice as InvoiceLite);
             if (res?.billing) onBillingChange?.(res.billing);
             toast.success("Payment recorded");
-        } catch (e) { toast.error(e instanceof Error ? e.message : "Something went wrong"); } finally { setPaying(false); }
+        } catch (e) { toast.error(friendlyError(e, "Something went wrong. Please try again.")); } finally { setPaying(false); }
     };
 
     const settle = async () => {
@@ -994,7 +995,7 @@ export function VisitPaymentPanel({
             const res = await settlePatientOutstanding(patientId, amt, settleMethod as never, invoice?._id, path);
             toast.success(`Settled ${res?.settledCount || 0} invoice(s)`);
             load(); // refresh previous outstanding
-        } catch (e) { toast.error(e instanceof Error ? e.message : "Something went wrong"); } finally { setSettling(false); }
+        } catch (e) { toast.error(friendlyError(e, "Something went wrong. Please try again.")); } finally { setSettling(false); }
     };
 
     const row = (label: string, value: number, bold = false) => (

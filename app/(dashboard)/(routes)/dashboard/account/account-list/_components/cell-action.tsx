@@ -22,6 +22,7 @@ import {
     setChartAccountActive,
 } from "@/lib/actions/accounting/chart-account.actions"
 import type { ChartAccountRow } from "./column"
+import { friendlyError } from "@/lib/helpers/action-error";
 
 interface CellActionProps {
     data: ChartAccountRow
@@ -64,7 +65,7 @@ export const CellAction: React.FC<CellActionProps> = ({ data }) => {
         } catch (error) {
             console.error("Toggle active error:", error)
             toast.error("Could not update account", {
-                description: error instanceof Error ? error.message : "Please try again later.",
+                description: friendlyError(error, "Please try again later."),
             })
         } finally {
             setLoading(false)

@@ -24,6 +24,7 @@ import { Loader2, BedDouble } from "lucide-react";
 import { getAllWards } from "@/lib/actions/ward.actions";
 import { getVacantBeds } from "@/lib/actions/bed.actions";
 import { admitPatient } from "@/lib/actions/admission.actions";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 interface WardLite { _id: string; name: string }
 interface BedLite { _id: string; label: string }
@@ -87,7 +88,7 @@ export function AdmitButton({
             setWardId(""); setBedId(""); setReason("");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setAdmitting(false);
         }

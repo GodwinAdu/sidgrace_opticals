@@ -44,6 +44,7 @@ import {
     type BloodUnitStatus,
     type SpecimenStatus,
 } from "@/lib/clinical/blood-bank";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 interface PatientLite { _id: string; fullName?: string; patientId?: string; bloodGroup?: string }
 interface UnitRow {
@@ -179,7 +180,7 @@ export function BloodBankManager({
             setBloodGroup("O+"); setComponent("whole-blood"); setVolumeMl(""); setExpiry(""); setSource("");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setRegistering(false);
         }
@@ -203,7 +204,7 @@ export function BloodBankManager({
             setIssueUnit(null); setIssuePatient(null); setRecipientGroup("");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setIssuing(false);
         }
@@ -217,7 +218,7 @@ export function BloodBankManager({
             toast.success("Unit discarded");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }
@@ -230,7 +231,7 @@ export function BloodBankManager({
             toast.success("Unit removed");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }
@@ -245,7 +246,7 @@ export function BloodBankManager({
             setLabOrderId(""); setSpecimenType(""); setContainer("");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setCreatingSpecimen(false);
         }
@@ -260,7 +261,7 @@ export function BloodBankManager({
             toast.success(`Specimen ${next}`);
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }
@@ -273,7 +274,7 @@ export function BloodBankManager({
             toast.success("Specimen removed");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }

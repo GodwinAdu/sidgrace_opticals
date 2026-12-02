@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/table";
 import { Loader2, Plus, Trash2, Save, Pencil, X } from "lucide-react";
 import { createProcedure, updateProcedure, deleteProcedure } from "@/lib/actions/procedure.actions";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 interface Procedure {
     _id: string;
@@ -50,7 +51,7 @@ export function ProcedureManager({ procedures }: { procedures: Procedure[] }) {
             setForm({ code: "", name: "", category: "General", price: "", defaultDuration: "30" });
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setCreating(false);
         }

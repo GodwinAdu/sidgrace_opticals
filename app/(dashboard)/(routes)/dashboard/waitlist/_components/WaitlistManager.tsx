@@ -17,6 +17,7 @@ import { useRouter, usePathname } from "next/navigation";
 import { Loader2, Plus, Search, User2, Trash2 } from "lucide-react";
 import { fetchPatientBySearch } from "@/lib/actions/patient.actions";
 import { addToWaitlist, updateWaitlistStatus, removeFromWaitlist } from "@/lib/actions/waitlist.actions";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 interface Entry {
     _id: string;
@@ -62,17 +63,17 @@ export function WaitlistManager({ entries }: { entries: Entry[] }) {
             toast.success("Added to waitlist");
             setPatient(null); setTerm(""); setResults([]); setReason("");
             router.refresh();
-        } catch { toast.error("Something went wrong"); } finally { setSaving(false); }
+        } catch (e) { toast.error(friendlyError(e, "Something went wrong. Please try again.")); } finally { setSaving(false); }
     };
 
     const setStatus = async (id: string, status: string) => {
         try { setBusyId(id); await updateWaitlistStatus(id, status, path); router.refresh(); }
-        catch { toast.error("Something went wrong"); } finally { setBusyId(null); }
+        catch (e) { toast.error(friendlyError(e, "Something went wrong. Please try again.")); } finally { setBusyId(null); }
     };
 
     const remove = async (id: string) => {
         try { setBusyId(id); await removeFromWaitlist(id); toast.success("Removed"); router.refresh(); }
-        catch { toast.error("Something went wrong"); } finally { setBusyId(null); }
+        catch (e) { toast.error(friendlyError(e, "Something went wrong. Please try again.")); } finally { setBusyId(null); }
     };
 
     return (

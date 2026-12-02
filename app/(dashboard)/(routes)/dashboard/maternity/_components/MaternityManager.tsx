@@ -40,6 +40,7 @@ import {
     DELIVERY_OUTCOMES,
     formatGestationalAge,
 } from "@/lib/clinical/maternity";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 interface PatientLite { _id: string; fullName?: string; patientId?: string }
 interface StaffRow { _id: string; fullName?: string }
@@ -227,7 +228,7 @@ export function MaternityManager({
             setBloodGroup(""); setRiskFactors(""); setResults([]); setTerm("");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setCreatingAnc(false);
         }
@@ -240,7 +241,7 @@ export function MaternityManager({
             toast.success("ANC episode removed");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }
@@ -265,7 +266,7 @@ export function MaternityManager({
             setVisitDraft((p) => ({ ...p, [id]: { weeks: "", bp: "", weight: "", notes: "" } }));
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }
@@ -305,7 +306,7 @@ export function MaternityManager({
             setResults([]); setTerm("");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setRecording(false);
         }
@@ -318,7 +319,7 @@ export function MaternityManager({
             toast.success("Delivery removed");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }

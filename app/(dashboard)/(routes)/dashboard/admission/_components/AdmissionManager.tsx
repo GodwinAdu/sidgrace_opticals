@@ -21,6 +21,7 @@ import { fetchPatientBySearch } from "@/lib/actions/patient.actions";
 import { getPreviousVisitsByPatientId } from "@/lib/actions/attendance.actions";
 import { getVacantBeds } from "@/lib/actions/bed.actions";
 import { admitPatient, transferBed, requestBedTransfer, dischargePatient } from "@/lib/actions/admission.actions";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 interface WardLite { _id: string; name: string }
 interface BedLite { _id: string; label: string; wardId: string }
@@ -119,7 +120,7 @@ export function AdmissionManager({
             setPatient(null); setVisits([]); setVisitId(""); setWardId(""); setBedId(""); setReason(""); setTerm("");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setAdmitting(false);
         }
@@ -134,7 +135,7 @@ export function AdmissionManager({
             toast.success("Patient transferred");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }
@@ -149,7 +150,7 @@ export function AdmissionManager({
             toast.success("Transfer requested — awaiting approval on the Queue screen");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }
@@ -162,7 +163,7 @@ export function AdmissionManager({
             toast.success("Patient discharged");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }

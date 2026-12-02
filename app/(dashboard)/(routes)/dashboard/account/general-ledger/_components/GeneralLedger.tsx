@@ -24,6 +24,7 @@ import { cn, formatMoney } from "@/lib/utils";
 import { Loader2, Search } from "lucide-react";
 import { toast } from "sonner";
 import { getLedger } from "@/lib/actions/accounting/ledger.actions";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 type AccountOption = { _id: string; code: string; name: string; type: string };
 
@@ -73,7 +74,7 @@ export function GeneralLedger({
                 setData(res);
             } catch (error) {
                 toast.error("Could not load ledger", {
-                    description: error instanceof Error ? error.message : "Please try again.",
+                    description: friendlyError(error, "Please try again."),
                 });
             }
         });

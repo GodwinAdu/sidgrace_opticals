@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { useRouter, usePathname } from "next/navigation";
 import { Loader2, Plus, PenLine } from "lucide-react";
 import { createConsent, signConsent } from "@/lib/actions/waitlist.actions";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 interface Consent {
     _id: string;
@@ -45,7 +46,7 @@ export function ConsentManager({ patientId, consents }: { patientId: string; con
             toast.success("Consent form created");
             setProcedureName(""); setContent("");
             router.refresh();
-        } catch { toast.error("Something went wrong"); } finally { setSaving(false); }
+        } catch (e) { toast.error(friendlyError(e, "Something went wrong. Please try again.")); } finally { setSaving(false); }
     };
 
     const sign = async (id: string) => {
@@ -56,7 +57,7 @@ export function ConsentManager({ patientId, consents }: { patientId: string; con
             await signConsent(id, name, path);
             toast.success("Consent signed");
             router.refresh();
-        } catch { toast.error("Something went wrong"); } finally { setBusyId(null); }
+        } catch (e) { toast.error(friendlyError(e, "Something went wrong. Please try again.")); } finally { setBusyId(null); }
     };
 
     return (

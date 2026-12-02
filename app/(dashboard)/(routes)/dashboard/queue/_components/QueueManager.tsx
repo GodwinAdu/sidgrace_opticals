@@ -42,6 +42,7 @@ import {
     type QueueService,
     type QueueStatus,
 } from "@/lib/clinical/queue";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 interface TicketRow {
     _id: string;
@@ -138,7 +139,7 @@ export function QueueManager({
             setLabel("");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setIssuing(false);
         }
@@ -151,7 +152,7 @@ export function QueueManager({
             toast.success(`Token ${statusLabel(to).toLowerCase()}`);
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }
@@ -164,7 +165,7 @@ export function QueueManager({
             toast.success("Token removed");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }
@@ -178,7 +179,7 @@ export function QueueManager({
             toast.success(approve ? "Transfer approved — patient moved" : "Transfer rejected");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }

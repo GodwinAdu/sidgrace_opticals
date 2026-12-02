@@ -3,6 +3,7 @@ import { Separator } from "@/components/ui/separator";
 import { redirect } from "next/navigation";
 import { EditDepartment } from "../_components/EditDepartment";
 import { currentUser } from "@/lib/helpers/current-user";
+import { fetchDepartmentById } from "@/lib/actions/department.actions";
 import Heading from "@/app/components/Heading";
 
 
@@ -18,14 +19,19 @@ const page = async ({
 
   const { departmentId } = await params;
 
-  const initialData = (await fetchDepartmentById(departmentId)) || {};
+  const department = await fetchDepartmentById(departmentId);
+  const initialData = {
+    _id: String(department?._id ?? departmentId),
+    name: department?.name ?? "",
+    description: department?.description ?? "",
+  };
 
   return (
     <>
       <div className="flex justify-between items-center">
         <Heading
           title="Update Department"
-          description="Edit and manage School House details"
+          description="Edit the department name and description"
         />
 
       </div>

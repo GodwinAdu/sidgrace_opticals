@@ -5,6 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 import { format } from "date-fns"
+import { friendlyError, isActionError } from "@/lib/helpers/action-error"
 import {
     Eye,
     Search,
@@ -303,12 +304,17 @@ export function OpdPatientManagement() {
             const data = await fetchPatientBySearch(searchQuery)
 
             setSearchResults(data)
-            toast.success("Fetch successfully")
+            const n = Array.isArray(data) ? data.length : 0
+            if (n === 0) {
+                toast.info("No patient found", {
+                    description: `Nothing matches "${searchQuery.trim()}". Check the spelling, try the phone number or patient ID, or register a new patient.`,
+                })
+            } else {
+                toast.success(`${n} patient${n === 1 ? "" : "s"} found`)
+            }
         } catch (error) {
-            console.log("Something went wrong", error)
-            toast.error("Something went wrong", {
-                description: "Please try again later",
-            })
+            console.log("Patient search failed", error)
+            toast.error("Search failed", { description: friendlyError(error) })
         } finally {
             setIsSearching(false)
             setSearchQuery("")
@@ -333,9 +339,10 @@ export function OpdPatientManagement() {
         try {
             // Fast local guard for immediate feedback; the server enforces the
             // authoritative same-day duplicate check.
-            if (attendanceList.some((p) => p._id === patient._id)) {
-                toast.warning("Patient already in attendance", {
-                    description: `${patient.fullName} is already in today's attendance list.`,
+            // (rows are keyed by attendance id; patientRefId is the patient's id)
+            if (attendanceList.some((p) => p.patientRefId === patient._id || p._id === patient._id)) {
+                toast.warning("Already checked in", {
+                    description: `${patient.fullName} is already on today's attendance list below. Select them there to record vitals.`,
                 })
                 return
             }
@@ -351,6 +358,11 @@ export function OpdPatientManagement() {
                 visitType: effectiveVisitType,
                 status: "waiting",
             })
+
+            if (isActionError(created)) {
+                toast.warning("Patient not checked in", { description: created.error, duration: 8000 })
+                return
+            }
 
             // Use the server-created attendance id for the local row so Save and
             // navigation act on the real record, not a transient client id.
@@ -379,25 +391,16 @@ export function OpdPatientManagement() {
 
             // Refresh server components (e.g. the Today's Attendance dialog) so
             // the freshly persisted visit shows up.
-            router.refresh()
+            window.location.reload()
         } catch (error) {
             console.log("Failed to check in patient", error)
-            toast.error("Could not check in patient", {
-                description:
-                    error instanceof Error && error.message
-                        ? error.message
-                        : "Please try again later",
-            })
+            toast.error("Could not check in patient", { description: friendlyError(error) })
         } finally {
             setIsAddingToAttendance(false)
         }
     }
 
-    // Select patient to record vitals or eye test
-    const selectPatient = (patient: AttendancePatient) => {
-        setSelectedPatient(patient)
-
-        // Always reset forms to empty values regardless of existing data
+    const resetClinicalForms = () => {
         vitalsForm.reset({
             bloodPressure: "",
             systolic: 0,
@@ -424,6 +427,26 @@ export function OpdPatientManagement() {
         })
     }
 
+    // Select patient to record vitals or eye test
+    const selectPatient = (patient: AttendancePatient) => {
+        setSelectedPatient(patient)
+        // Always start from empty forms regardless of existing data
+        resetClinicalForms()
+    }
+
+    // After a successful save: clear everything so staff can search for or pick the
+    // next patient straight away.
+    const resetForNextPatient = () => {
+        setSelectedPatient(null)
+        resetClinicalForms()
+        setSearchQuery("")
+        setSearchResults([])
+        setVisitType("")
+        setPriority("normal")
+        setShowVitalHistory(false)
+        if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" })
+    }
+
 
     // Save both vital signs and eye test data together
     const savePatientData = async () => {
@@ -439,7 +462,9 @@ export function OpdPatientManagement() {
             // eyeTest form (its tab is currently commented out).
             const ok = await vitalsForm.trigger()
             if (!ok) {
-                toast.error("Please correct the vital sign values")
+                toast.error("Some vital signs need fixing", {
+                    description: "Check the fields marked in red, then save again.",
+                })
                 setIsLoading(false)
                 return
             }
@@ -529,19 +554,21 @@ export function OpdPatientManagement() {
 
             setAttendanceList(updatedList)
 
-            // Update the selected patient
-            setSelectedPatient((prev) => (prev ? { ...prev, vitals, eyeTest, status: "completed" } : null))
+            const savedName = selectedPatient.fullName
+
+            // Back to a clean screen for the next patient: no patient selected, empty
+            // vitals/eye-test forms, cleared search and default visit options. The
+            // saved patient stays in today's attendance list as "completed".
+            resetForNextPatient()
 
             router.refresh()
 
             toast.success("Patient data recorded", {
-                description: `Vital signs and eye test results for ${selectedPatient.fullName} have been saved.`,
+                description: `Vital signs and eye test results for ${savedName} have been saved. Ready for the next patient.`,
             })
         } catch (error) {
             console.log(error)
-            toast.error("Something went wrong",{
-                description:"Please try again later"
-            })
+            toast.error("Vitals were not saved", { description: friendlyError(error) })
 
         } finally {
             setIsLoading(false)

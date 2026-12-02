@@ -18,6 +18,7 @@ import {
     createAllergy, deleteAllergy,
     createImmunization, deleteImmunization,
 } from "@/lib/actions/emr.actions";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 /* ── shared record shapes (serialized from the server) ── */
 interface ProblemRow {
@@ -111,7 +112,7 @@ export function StructuredEmr({ patientId, canEdit = true }: { patientId: string
             setProblems((p) => [row, ...p]);
             setPForm({ condition: "", icd10Code: "", status: "active", onsetDate: "", note: "" });
             toast.success("Problem added");
-        } catch { toast.error("Something went wrong"); } finally { setSavingP(false); }
+        } catch (e) { toast.error(friendlyError(e, "Something went wrong. Please try again.")); } finally { setSavingP(false); }
     };
 
     const addAllergy = async () => {
@@ -127,7 +128,7 @@ export function StructuredEmr({ patientId, canEdit = true }: { patientId: string
             setAllergies((p) => [row, ...p]);
             setAForm({ substance: "", reaction: "", severity: "unknown", note: "" });
             toast.success("Allergy added");
-        } catch { toast.error("Something went wrong"); } finally { setSavingA(false); }
+        } catch (e) { toast.error(friendlyError(e, "Something went wrong. Please try again.")); } finally { setSavingA(false); }
     };
 
     const addImmunization = async () => {
@@ -146,7 +147,7 @@ export function StructuredEmr({ patientId, canEdit = true }: { patientId: string
             setImmunizations((p) => [row, ...p]);
             setIForm({ vaccine: "", dose: "", administeredDate: "", route: "", site: "", batchNumber: "", note: "" });
             toast.success("Immunization recorded");
-        } catch { toast.error("Something went wrong"); } finally { setSavingI(false); }
+        } catch (e) { toast.error(friendlyError(e, "Something went wrong. Please try again.")); } finally { setSavingI(false); }
     };
 
     const removeRow = async (
@@ -159,7 +160,7 @@ export function StructuredEmr({ patientId, canEdit = true }: { patientId: string
             await fn(id);
             setter((p) => p.filter((r) => r._id !== id));
             toast.success("Moved to trash");
-        } catch { toast.error("Something went wrong"); } finally { setBusyId(null); }
+        } catch (e) { toast.error(friendlyError(e, "Something went wrong. Please try again.")); } finally { setBusyId(null); }
     };
 
     if (loading) {

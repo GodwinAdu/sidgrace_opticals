@@ -39,6 +39,7 @@ import {
     type ReferralDirection,
     type ReferralStatus,
 } from "@/lib/clinical/referral";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 interface PatientLite { _id: string; fullName?: string; patientId?: string }
 interface ReferralRow {
@@ -150,7 +151,7 @@ export function ReferralManager({ referrals }: { referrals: ReferralRow[] }) {
             resetForm();
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setCreating(false);
         }
@@ -163,7 +164,7 @@ export function ReferralManager({ referrals }: { referrals: ReferralRow[] }) {
             toast.success(`Referral ${statusLabel(to).toLowerCase()}`);
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }
@@ -176,7 +177,7 @@ export function ReferralManager({ referrals }: { referrals: ReferralRow[] }) {
             toast.success("Referral removed");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }

@@ -17,6 +17,7 @@ import Link from "next/link"
 
 import useClientRole from "@/hooks/use-client-role"
 import { toast } from "sonner"
+import { friendlyError } from "@/lib/helpers/action-error"
 import { DeleteDialog } from "@/app/components/delete-dialog"
 import { deleteAttendance, updateUserAttendance } from "@/lib/actions/attendance.actions"
 
@@ -44,8 +45,8 @@ export const CellAction: React.FC<CellActionProps> = ({ data }) => {
             })
         } catch (error) {
             console.error("Delete error:", error)
-            toast.error("Something Went Wrong", {
-                description: "Please try again later",
+            toast.error("Attendance not deleted", {
+                description: friendlyError(error),
             })
         } finally {
             setLoading(false)

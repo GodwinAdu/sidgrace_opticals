@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { useRouter, usePathname } from "next/navigation";
 import { Loader2, Plus, History } from "lucide-react";
 import { recordPayment, settlePatientOutstanding } from "@/lib/actions/payment.actions";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 interface Invoice {
     _id: string;
@@ -86,7 +87,7 @@ export function PaymentPanel({
             toast.success(`Settled ${Number(res?.applied || 0).toFixed(2)} across ${res?.settledCount || 0} invoice(s)`);
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setSettling(false);
         }

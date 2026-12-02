@@ -19,6 +19,7 @@ import useClientRole from "@/hooks/use-client-role"
 import { toast } from "sonner"
 import { DeleteDialog } from "@/app/components/delete-dialog"
 import { deleteStaff } from "@/lib/actions/staff.actions"
+import { friendlyError, isActionError } from "@/lib/helpers/action-error"
 
 
 interface CellActionProps {
@@ -36,16 +37,20 @@ export const CellAction: React.FC<CellActionProps> = ({ data }) => {
     const handleDelete = async (id: string) => {
         try {
             setLoading(true)
-            await deleteStaff(id)
+            const result = await deleteStaff(id)
+            if (isActionError(result)) {
+                toast.error("Staff not deleted", { description: result.error })
+                return
+            }
             router.refresh()
 
-            toast.success("Deleted successfully", {
-                description: "You've deleted the Attendance successfully",
+            toast.success("Staff deleted", {
+                description: `${data?.fullName ?? "The staff member"} was moved to the trash.`,
             })
         } catch (error) {
             console.error("Delete error:", error)
-            toast.error("Something Went Wrong", {
-                description: "Please try again later",
+            toast.error("Staff not deleted", {
+                description: friendlyError(error),
             })
         } finally {
             setLoading(false)
@@ -78,13 +83,19 @@ export const CellAction: React.FC<CellActionProps> = ({ data }) => {
 
                         {/* // )} */}
                         {/* {role?.deleteRole && ( */}
-                        <DropdownMenuItem onSelect={(e) => e.preventDefault()} className="bg-red-500 hover:bg-red-800">
-                            <DeleteDialog
-                                id={data?._id}
-                                onContinue={handleDelete}
-                                isLoading={loading}
-                            />
-                        </DropdownMenuItem>
+                        {data?.username === "admin" ? (
+                            <DropdownMenuItem disabled className="text-xs">
+                                System Administrator (cannot be deleted)
+                            </DropdownMenuItem>
+                        ) : (
+                            <DropdownMenuItem onSelect={(e) => e.preventDefault()} className="bg-red-500 hover:bg-red-800">
+                                <DeleteDialog
+                                    id={data?._id}
+                                    onContinue={handleDelete}
+                                    isLoading={loading}
+                                />
+                            </DropdownMenuItem>
+                        )}
                         {/* )} */}
                     </>
                 )}

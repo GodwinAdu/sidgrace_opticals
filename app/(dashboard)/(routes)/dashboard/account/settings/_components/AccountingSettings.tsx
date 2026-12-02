@@ -56,6 +56,7 @@ import {
 } from "@/lib/actions/accounting/approval-rule.actions";
 import { updateSettings } from "@/lib/actions/accounting/accounting-settings.actions";
 import { seedDefaultChart } from "@/lib/actions/accounting/chart-account.actions";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 /* ──────────────────────────────── types ──────────────────────────────── */
 
@@ -272,7 +273,7 @@ export default function AccountingSettings({
                 toast.success("Accounting settings saved");
                 router.refresh();
             } catch (error) {
-                toast.error(error instanceof Error ? error.message : "Could not save settings");
+                toast.error(friendlyError(error, "Could not save settings"));
             }
         });
     };
@@ -287,7 +288,7 @@ export default function AccountingSettings({
                 );
                 router.refresh();
             } catch (error) {
-                toast.error(error instanceof Error ? error.message : "Could not seed chart");
+                toast.error(friendlyError(error, "Could not seed chart"));
             } finally {
                 setBusyId(null);
             }
@@ -323,7 +324,7 @@ export default function AccountingSettings({
                 setPeriodOpen(false);
                 router.refresh();
             } catch (error) {
-                toast.error(error instanceof Error ? error.message : "Could not configure period");
+                toast.error(friendlyError(error, "Could not configure period"));
             }
         });
     };
@@ -341,7 +342,7 @@ export default function AccountingSettings({
                 }
                 router.refresh();
             } catch (error) {
-                toast.error(error instanceof Error ? error.message : "Could not change period lock");
+                toast.error(friendlyError(error, "Could not change period lock"));
             } finally {
                 setBusyId(null);
             }
@@ -480,7 +481,7 @@ export default function AccountingSettings({
                 setRuleOpen(false);
                 router.refresh();
             } catch (error) {
-                toast.error(error instanceof Error ? error.message : "Could not save rule");
+                toast.error(friendlyError(error, "Could not save rule"));
             }
         });
     };
@@ -493,7 +494,7 @@ export default function AccountingSettings({
                 toast.success("Approval rule deleted");
                 router.refresh();
             } catch (error) {
-                toast.error(error instanceof Error ? error.message : "Could not delete rule");
+                toast.error(friendlyError(error, "Could not delete rule"));
             } finally {
                 setBusyId(null);
             }

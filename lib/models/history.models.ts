@@ -16,6 +16,13 @@ const actionTypes = [
     'STAFF_PASSWORD_CHANGED',
     'STAFF_PROFILE_UPDATED',
 
+    // Departments (create/delete already wrote these; they were missing from the list,
+    // so saving their history entry failed validation)
+    'DEPARTMENT_CREATED',
+    'DEPARTMENT_UPDATED',
+    'DEPARTMENT_DELETED',
+    'DEPARTMENT_RESTORED',
+
     'INVENTORY_CATEGORY_CREATED',
     'INVENTORY_CATEGORY_UPDATED',
     'INVENTORY_CATEGORY_DELETED',

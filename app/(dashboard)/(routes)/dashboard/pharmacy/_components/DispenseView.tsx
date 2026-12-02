@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Loader2, CheckCircle2, Ban, AlertTriangle } from "lucide-react";
 import { formatMoney } from "@/lib/utils";
 import { dispensePrescription, cancelPrescription } from "@/lib/actions/prescription.actions";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 interface Item {
     productId?: { _id?: string; name?: string; salePrice?: number; quantity?: number } | string | null;
@@ -63,7 +64,7 @@ export function DispenseView({ prescription, currency = "" }: { prescription: Pr
             setStatus("dispensed");
             toast.success("Prescription dispensed");
             router.refresh();
-        } catch (e) { toast.error(e instanceof Error ? e.message : "Something went wrong"); } finally { setBusy(false); }
+        } catch (e) { toast.error(friendlyError(e, "Something went wrong. Please try again.")); } finally { setBusy(false); }
     };
 
     const cancel = async () => {
@@ -73,7 +74,7 @@ export function DispenseView({ prescription, currency = "" }: { prescription: Pr
             setStatus("cancelled");
             toast.success("Prescription cancelled");
             router.refresh();
-        } catch { toast.error("Something went wrong"); } finally { setBusy(false); }
+        } catch (e) { toast.error(friendlyError(e, "Something went wrong. Please try again.")); } finally { setBusy(false); }
     };
 
     const done = status === "dispensed" || status === "cancelled";

@@ -16,6 +16,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { useRouter } from "next/navigation"
 import { deleteAttendance, updateUserAttendance } from "@/lib/actions/attendance.actions"
 import { toast } from "sonner"
+import { friendlyError } from "@/lib/helpers/action-error"
 import { DataTable } from "@/components/table/data-table"
 import { columns } from "./column"
 
@@ -69,7 +70,7 @@ export default function AttendancePage({ attendance }) {
                 description: "Attendance was deleted successfully"
             })
         } catch (error) {
-            toast.error(error ? String(error) : "Deleted error")
+            toast.error("Attendance not deleted", { description: friendlyError(error) })
         }
     }
 

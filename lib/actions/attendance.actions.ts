@@ -10,6 +10,7 @@ import { format, startOfDay, endOfDay } from 'date-fns';
 import ClinicSettings from '../models/clinic-settings.models';
 import { ensureVisitInvoice } from './visit-clinical.actions';
 import { revalidatePath } from 'next/cache';
+import { actionError } from '../helpers/action-error';
 
 /**
  * Invalidate the Next data cache for the screens that list attendances, so a
@@ -70,7 +71,7 @@ async function _createAttendance(user: User, values: Record<string, unknown>) {
         // Validate patientId up-front: a check-in without a valid patient
         // reference must be rejected before any billing side effects.
         if (!values.patientId || !Types.ObjectId.isValid(String(values.patientId))) {
-            throw new Error("A valid patientId is required to create an attendance.");
+            return actionError("Please select a patient before checking in.");
         }
 
         // Duplicate-visit guard: match ANY attendance for this patient created
@@ -81,9 +82,24 @@ async function _createAttendance(user: User, values: Record<string, unknown>) {
         const existingAttendance = await Attendance.findOne({
             patientId: values.patientId,
             date: { $gte: startOfDay(now), $lte: endOfDay(now) },
-        });
+        }).select("date status");
 
-        if (existingAttendance) throw new Error("Attendance for this patient on this date already exists");
+        if (existingAttendance) {
+            // Returned, not thrown, so the OPD screen can show this exact message.
+            const patient = await Patient.findById(values.patientId).select("fullName").lean<{ fullName?: string }>();
+            const who = patient?.fullName || "This patient";
+            const at = existingAttendance.date ? format(new Date(existingAttendance.date), "h:mm a") : "earlier today";
+            const STATUS_TEXT: Record<string, string> = {
+                waiting: "is waiting to be seen",
+                ongoing: "is being attended to",
+                completed: "has already been attended to",
+                cancelled: "had a visit that was cancelled",
+            };
+            const state = STATUS_TEXT[String(existingAttendance.status)] ?? "is on today's list";
+            return actionError(
+                `${who} was already checked in today at ${at} and ${state}. Open the patient from Today's Attendance instead of checking in again.`
+            );
+        }
 
         // Mass-assignment guard (defense-in-depth), mirroring PROTECTED_FIELDS in
         // `_updateAttendanceById`. A check-in must never let the client write

@@ -41,6 +41,7 @@ import {
     seedDefaultChart,
 } from "@/lib/actions/accounting/chart-account.actions";
 import { toast } from "sonner";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 /**
  * The five accounting types, each with a plain-language hint so non-accountants
@@ -108,7 +109,7 @@ export function ChartAccountModal({ isEmpty = false }: { isEmpty?: boolean }) {
             console.error("error creating chart account", error);
             toast.error("Could not create account", {
                 description:
-                    error instanceof Error ? error.message : "Please check the details and try again.",
+                    friendlyError(error, "Please check the details and try again."),
             });
         }
     }
@@ -129,7 +130,7 @@ export function ChartAccountModal({ isEmpty = false }: { isEmpty?: boolean }) {
             console.error("error seeding default chart", error);
             toast.error("Could not seed the default chart", {
                 description:
-                    error instanceof Error ? error.message : "Please try again later.",
+                    friendlyError(error, "Please try again later."),
             });
         } finally {
             setSeeding(false);

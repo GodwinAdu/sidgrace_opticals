@@ -45,6 +45,7 @@ import {
   requiresAuthNote,
 } from "@/lib/constants/pharmacy-pos";
 import Receipt from "./Receipt";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 interface PharmacyProduct {
   _id: string;
@@ -215,7 +216,7 @@ const PharmacyPOS = ({ products, clinicName, cashierName }: PharmacyPOSProps) =>
       setReceiptOpen(true);
       resetSale();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not complete the sale");
+      toast.error(friendlyError(err, "Could not complete the sale"));
     } finally {
       setSubmitting(false);
     }

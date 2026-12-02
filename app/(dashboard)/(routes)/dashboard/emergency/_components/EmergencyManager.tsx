@@ -24,6 +24,7 @@ import {
     setDisposition,
 } from "@/lib/actions/emergency.actions";
 import { TRIAGE_LEVELS, triageSeverityRank } from "@/lib/clinical/emergency";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 interface PatientLite { _id: string; fullName?: string; patientId?: string }
 interface CaseRow {
@@ -109,7 +110,7 @@ export function EmergencyManager({
             setPatient(null); setResults([]); setTerm(""); setTriageLevel(""); setChiefComplaint(""); setBay("");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setTriaging(false);
         }
@@ -124,7 +125,7 @@ export function EmergencyManager({
             toast.success("Bay assigned");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }
@@ -139,7 +140,7 @@ export function EmergencyManager({
             toast.success("Disposition set");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }

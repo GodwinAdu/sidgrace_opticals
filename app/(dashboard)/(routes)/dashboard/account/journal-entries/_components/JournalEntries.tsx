@@ -40,6 +40,7 @@ import {
     post as postEntry,
     reverse as reverseEntry,
 } from "@/lib/actions/accounting/journal-entry.actions";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 type AccountOption = { _id: string; code: string; name: string; type: string };
 
@@ -162,7 +163,7 @@ export function JournalEntries({
                 router.refresh();
             } catch (error) {
                 toast.error("Could not save draft", {
-                    description: error instanceof Error ? error.message : "Please try again.",
+                    description: friendlyError(error, "Please try again."),
                 });
             }
         });
@@ -176,7 +177,7 @@ export function JournalEntries({
                 router.refresh();
             } catch (error) {
                 toast.error("Could not post entry", {
-                    description: error instanceof Error ? error.message : "Please try again.",
+                    description: friendlyError(error, "Please try again."),
                 });
             }
         });
@@ -190,7 +191,7 @@ export function JournalEntries({
                 router.refresh();
             } catch (error) {
                 toast.error("Could not reverse entry", {
-                    description: error instanceof Error ? error.message : "Please try again.",
+                    description: friendlyError(error, "Please try again."),
                 });
             }
         });

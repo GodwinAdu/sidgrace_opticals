@@ -42,6 +42,7 @@ import { fetchPatientBySearch } from "@/lib/actions/patient.actions";
 import { placeUnifiedOrder, searchIcd10Codes } from "@/lib/actions/cpoe.actions";
 import type { OrderSet, AllergyWarning } from "@/lib/clinical/cpoe";
 import type { Icd10Code } from "@/lib/clinical/icd10";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 interface PatientLite { _id: string; fullName?: string; patientId?: string }
 interface DrugLine {
@@ -186,7 +187,7 @@ export function CpoeManager({ orderSets }: { orderSets: OrderSet[] }) {
             reset();
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setPlacing(false);
         }

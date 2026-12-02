@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { Loader2, Plus, Trash2, Building2 } from "lucide-react";
 import { createBranch, deleteBranch } from "@/lib/actions/branch.actions";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 interface Branch {
     _id: string;
@@ -40,7 +41,7 @@ export function BranchManager({ branches }: { branches: Branch[] }) {
 
     const remove = async (id: string) => {
         try { setBusyId(id); await deleteBranch(id); toast.success("Branch removed"); router.refresh(); }
-        catch { toast.error("Something went wrong"); } finally { setBusyId(null); }
+        catch (e) { toast.error(friendlyError(e, "Something went wrong. Please try again.")); } finally { setBusyId(null); }
     };
 
     return (

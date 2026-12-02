@@ -9,6 +9,7 @@ import Department from "../models/department.models";
 import History from "../models/history.models";
 import { deleteDocument } from "./trash.actions";
 import { getClinicName, sendSms } from "../helpers/sms";
+import { actionError } from "../helpers/action-error";
 
 
 interface LoginProps {
@@ -39,9 +40,11 @@ async function _createStaff(user: User, values: CreateStaffValues) {
             Staff.findOne({ phone: values.phone }),
             Department.findById(values.department as string)
         ])
-        if (existingUserByUsername || existingUserByEmail || existingUserByPhone || !department) {
-            throw new Error("Staff already exist in database or department not found")
-        }
+        // One clear reason at a time (returned, not thrown, so the form can show it).
+        if (existingUserByUsername) return actionError(`The username "${username}" is already taken by ${existingUserByUsername.fullName}. Choose a different username.`);
+        if (existingUserByEmail) return actionError(`The email ${values.email} is already used by ${existingUserByEmail.fullName}.`);
+        if (existingUserByPhone) return actionError(`The phone number ${values.phone} is already used by ${existingUserByPhone.fullName}.`);
+        if (!department) return actionError("Please select a department for this staff member. If the list is empty, create a department first under Manage Users > Departments.");
 
         const hashedPassword = await hash(password, 10)
 
@@ -105,21 +108,152 @@ async function _createStaff(user: User, values: CreateStaffValues) {
         });
         if (!sms.success) console.warn(`Staff welcome SMS not sent${sms.queued ? " (queued for retry)" : ""}: ${sms.message}`);
 
-
+        return { success: true as const, id: String(newUser._id) };
     } catch (error) {
         console.log("something went wrong", error);
+        if ((error as { code?: number })?.code === 11000) {
+            return actionError("A staff member with the same username, email or license number already exists.");
+        }
         throw error;
     }
 }
 
 export const createStaff = await withAuth(_createStaff, "staffManagement")
 
+/** Fields a client may never set through the update form. */
+const STAFF_PROTECTED_FIELDS = [
+    "_id",
+    "createdBy",
+    "modifiedBy",
+    "deletedBy",
+    "del_flag",
+    "mod_flag",
+    "action_type",
+    "createdAt",
+    "updatedAt",
+    "lastLogin",
+    "confirmPassword",
+    "sendWelcomeEmail",
+    "compensation",
+];
+
+/**
+ * The built-in System Administrator account (username "admin", created by
+ * scripts/seed-admin.mjs). It is the account that can always get back in, so it
+ * can never be deleted, deactivated, banned, demoted or renamed. Its name, email,
+ * phone and password can still be changed.
+ */
+const SYSTEM_ADMIN_USERNAME = "admin";
+const isSystemAdmin = (staff: { username?: string } | null | undefined) =>
+    !!staff && staff.username === SYSTEM_ADMIN_USERNAME;
+
+async function _updateStaff(user: User, id: string, values: Record<string, unknown>) {
+    try {
+        if (!user) throw new Error("User not authenticated");
+        if (!id) throw new Error("Staff id is required");
+        await connectToDB();
+
+        const staff = await Staff.findById(id);
+        if (!staff) throw new Error("Staff not found");
+
+        const updates: Record<string, unknown> = { ...values };
+        for (const key of STAFF_PROTECTED_FIELDS) delete updates[key];
+
+        if (isSystemAdmin(staff)) {
+            if (typeof updates.username === "string" && updates.username.trim() !== SYSTEM_ADMIN_USERNAME) {
+                throw new Error(`The System Administrator's username must stay "${SYSTEM_ADMIN_USERNAME}".`);
+            }
+            if (typeof updates.role === "string" && updates.role !== staff.role) {
+                throw new Error("The System Administrator's role cannot be changed.");
+            }
+            if (updates.isActive === false || updates.isActive === "false") {
+                throw new Error("The System Administrator account cannot be deactivated.");
+            }
+            if (updates.isBanned === true || updates.isBanned === "true") {
+                throw new Error("The System Administrator account cannot be banned.");
+            }
+        }
+
+        // Normalise the identity fields the same way the model stores them.
+        if (typeof updates.email === "string") updates.email = updates.email.trim().toLowerCase();
+        if (typeof updates.username === "string") updates.username = updates.username.trim();
+        if (typeof updates.phone === "string") updates.phone = updates.phone.trim();
+
+        // Uniqueness: only against OTHER staff, so saving without changing them works.
+        const checks: { field: string; label: string }[] = [
+            { field: "username", label: "Username" },
+            { field: "email", label: "Email" },
+            { field: "phone", label: "Phone number" },
+        ];
+        for (const { field, label } of checks) {
+            const v = updates[field];
+            if (typeof v === "string" && v) {
+                const clash = await Staff.findOne({ [field]: v, _id: { $ne: staff._id } }).select("_id");
+                if (clash) throw new Error(`${label} is already used by another staff member`);
+            }
+        }
+
+        // Password: only change it when a new one was typed in.
+        if (typeof updates.password === "string" && updates.password.trim()) {
+            updates.password = await hash(updates.password, 10);
+        } else {
+            delete updates.password;
+        }
+
+        // Department: keep Department.employees in sync when it changes.
+        const oldDeptId = staff.department ? String(staff.department) : "";
+        const newDeptId = typeof updates.department === "string" ? updates.department : oldDeptId;
+        if (newDeptId && newDeptId !== oldDeptId) {
+            const newDept = await Department.findById(newDeptId).select("_id");
+            if (!newDept) throw new Error("Selected department not found");
+        }
+
+        Object.assign(staff, updates, {
+            modifiedBy: user._id,
+            mod_flag: true,
+            action_type: "updated",
+        });
+        await staff.save();
+
+        if (newDeptId !== oldDeptId) {
+            await Promise.all([
+                oldDeptId ? Department.updateOne({ _id: oldDeptId }, { $pull: { employees: staff._id } }).catch(() => null) : null,
+                newDeptId ? Department.updateOne({ _id: newDeptId }, { $addToSet: { employees: staff._id } }) : null,
+            ]);
+        }
+
+        await History.create({
+            actionType: "STAFF_UPDATED",
+            details: { itemId: staff._id, updatedAt: new Date() },
+            message: `User ${user.fullName} updated staff "${staff.fullName}" (ID: ${staff._id}) on ${new Date().toLocaleString()}.`,
+            performedBy: user._id,
+            entityId: staff._id,
+            entityType: "STAFF",
+        });
+
+        const plain = JSON.parse(JSON.stringify(staff));
+        delete plain.password;
+        return { success: true as const, staff: plain };
+    } catch (error) {
+        // Returned (not thrown) so the form can show the reason; production builds
+        // replace thrown server-action messages with a generic error.
+        console.log("error while updating staff", error);
+        const message = (error as { code?: number })?.code === 11000
+            ? "Username, email or license number is already used by another staff member"
+            : error instanceof Error ? error.message : "Could not update staff";
+        return { success: false as const, error: message };
+    }
+}
+
+export const updateStaff = await withAuth(_updateStaff, "staffManagement")
+
 
 
 export async function fetchStaffById(id: string) {
     try {
         await connectToDB();
-        const user = await Staff.findById(id)
+        // Password hash is never returned (this action is callable from the browser).
+        const user = await Staff.findById(id).select("-password")
 
         if (!user) return null
 
@@ -137,7 +271,11 @@ async function _fetchAllStaffs(user: User) {
         if (!user) throw new Error("User not authenticated")
 
         await connectToDB();
-        const staffs = await Staff.find({}).populate("department").populate("createdBy").sort({ createdAt: -1 })
+        // Never send password hashes to the browser (also not inside createdBy).
+        const staffs = await Staff.find({}).select("-password")
+            .populate("department")
+            .populate("createdBy", "fullName username")
+            .sort({ createdAt: -1 })
 
         if (staffs.length === 0) return []
 
@@ -243,7 +381,15 @@ async function _deleteStaff(user: User, id: string) {
         const staff = await Staff.findById(id)
 
         if (!staff) {
-            throw new Error("Staff not found");
+            return actionError("This staff member no longer exists. Refresh the page.");
+        }
+
+        // Returned (not thrown) so the screen can show the reason in production.
+        if (isSystemAdmin(staff)) {
+            return actionError("The System Administrator account cannot be deleted.");
+        }
+        if (String(staff._id) === String(user._id)) {
+            return actionError("You cannot delete your own account while signed in to it.");
         }
 
         await deleteDocument({

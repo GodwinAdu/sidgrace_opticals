@@ -16,6 +16,7 @@ import { useRouter, usePathname } from "next/navigation";
 import { Loader2, Plus, Search, User2, Trash2, FlaskConical } from "lucide-react";
 import { fetchPatientBySearch } from "@/lib/actions/patient.actions";
 import { createLabCase, updateLabCaseStatus, deleteLabCase } from "@/lib/actions/lab-case.actions";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 interface LabCase {
     _id: string;
@@ -79,17 +80,17 @@ export function LabCaseManager({ cases, presetPatient }: { cases: LabCase[]; pre
             toast.success("Lab case created");
             setPatient(null); setTerm(""); setResults([]); setLabName(""); setTooth(""); setExpectedDate(""); setCost("");
             router.refresh();
-        } catch { toast.error("Something went wrong"); } finally { setSaving(false); }
+        } catch (e) { toast.error(friendlyError(e, "Something went wrong. Please try again.")); } finally { setSaving(false); }
     };
 
     const setStatus = async (id: string, status: string) => {
         try { setBusyId(id); await updateLabCaseStatus(id, status, path); router.refresh(); }
-        catch { toast.error("Something went wrong"); } finally { setBusyId(null); }
+        catch (e) { toast.error(friendlyError(e, "Something went wrong. Please try again.")); } finally { setBusyId(null); }
     };
 
     const remove = async (id: string) => {
         try { setBusyId(id); await deleteLabCase(id); toast.success("Removed"); router.refresh(); }
-        catch { toast.error("Something went wrong"); } finally { setBusyId(null); }
+        catch (e) { toast.error(friendlyError(e, "Something went wrong. Please try again.")); } finally { setBusyId(null); }
     };
 
     return (

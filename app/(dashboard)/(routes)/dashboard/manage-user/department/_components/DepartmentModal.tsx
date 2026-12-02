@@ -27,6 +27,7 @@ import { PlusCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { createDepartment } from "@/lib/actions/department.actions";
+import { friendlyError, isActionError } from "@/lib/helpers/action-error";
 
 
 
@@ -51,17 +52,19 @@ export function DepartmentModal() {
   // 2. Define a submit handler.
   async function onSubmit(values: z.infer<typeof formSchema>) {
     try {
-      await createDepartment(values);
+      const created = await createDepartment(values);
+      if (isActionError(created)) {
+        toast.error("Department not created", { description: created.error });
+        return;
+      }
       router.refresh();
       form.reset();
-      toast.success("New Department created",{
-        description: "New Department was added successfully...",
+      toast.success("Department created", {
+        description: `"${values.name}" was added. You can now assign staff to it.`,
       });
     } catch (error) {
-      console.log("error happened while creating house", error);
-      toast.error("Something went wrong",{
-        description: "Please try again later...",
-      });
+      console.log("error happened while creating department", error);
+      toast.error("Department not created", { description: friendlyError(error) });
     }
   }
 

@@ -6,6 +6,7 @@ import Department from '../models/department.models';
 import History from "../models/history.models";
 import { User, withAuth } from '../helpers/auth';
 import { deleteDocument } from "./trash.actions";
+import { actionError } from "../helpers/action-error";
 
 
 async function _createDepartment(user: User, values: { name: string }) {
@@ -16,14 +17,19 @@ async function _createDepartment(user: User, values: { name: string }) {
 
         await connectToDB();
 
-        const existingDepartment = await Department.findOne({ name });
+        const cleanName = typeof name === "string" ? name.trim() : "";
+        if (cleanName.length < 2) return actionError("Department name must be at least 2 characters.");
+
+        const existingDepartment = await Department.findOne({
+            name: { $regex: `^${cleanName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, $options: "i" },
+        });
 
         if (existingDepartment) {
-            throw new Error("Department already exists");
+            return actionError(`A department called "${existingDepartment.name}" already exists.`);
         }
 
         const department = new Department({
-            name,
+            name: cleanName,
             createdBy: user?._id,
             action_type: "created",
         });
@@ -103,41 +109,63 @@ export const getAllDepartments = await withAuth(_getAllDepartments)
 
 interface UpdateDepartmentProps {
     name: string;
-    createdBy: string;
+    description?: string;
 }
 
-async function _updateDepartment(user:User,departmentId: string, values: UpdateDepartmentProps, path: string) {
+/**
+ * Updates a department's name/description. Returns { success, error? } instead of
+ * throwing so the form can show the reason (production hides thrown messages).
+ */
+async function _updateDepartment(user:User,departmentId: string, values: UpdateDepartmentProps, path?: string) {
     try {
 
         if (!user) throw new Error('User not authenticated');
 
         await connectToDB();
 
-        const newValues = {
-            ...values,
+        const name = typeof values?.name === "string" ? values.name.trim() : "";
+        if (name.length < 2) return { success: false as const, error: "Name must be at least 2 characters" };
+
+        // Same name as ANOTHER department is not allowed; keeping its own name is fine.
+        const clash = await Department.findOne({
+            _id: { $ne: departmentId },
+            name: { $regex: `^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, $options: "i" },
+        }).select("_id");
+        if (clash) return { success: false as const, error: `A department named "${name}" already exists` };
+
+        // Only these fields can be edited (never createdBy, employees, flags...).
+        const newValues: Record<string, unknown> = {
+            name,
             mod_flag: true,
-            modifyBy: user._id,
+            modifiedBy: user._id,
             action_type: "updated",
         }
+        if (typeof values.description === "string") newValues.description = values.description.trim();
+
         const updatedDepartment = await Department.findByIdAndUpdate(
             departmentId,
             { $set: newValues },
             { new: true, runValidators: true }
         );
 
-        if (!updatedDepartment) {
-            console.log("department not found");
-            return null;
-        }
+        if (!updatedDepartment) return { success: false as const, error: "Department not found" };
 
-        console.log("Update successful");
+        await History.create({
+            actionType: 'DEPARTMENT_UPDATED',
+            details: { itemId: updatedDepartment._id, updatedAt: new Date() },
+            message: `${user.fullName} updated department "${updatedDepartment.name}" (ID: ${updatedDepartment._id}) on ${new Date().toLocaleString()}.`,
+            performedBy: user._id,
+            entityId: updatedDepartment._id,
+            entityType: 'DEPARTMENT',
+        }).catch((e) => console.error("Could not record department history:", e));
 
-        revalidatePath(path)
+        if (path) revalidatePath(path)
+        revalidatePath("/dashboard/manage-user/department")
 
-        return JSON.parse(JSON.stringify(updatedDepartment));
+        return { success: true as const, department: JSON.parse(JSON.stringify(updatedDepartment)) };
     } catch (error) {
         console.error("Error updating department:", error);
-        throw error;
+        return { success: false as const, error: error instanceof Error ? error.message : "Could not update department" };
     }
 }
 

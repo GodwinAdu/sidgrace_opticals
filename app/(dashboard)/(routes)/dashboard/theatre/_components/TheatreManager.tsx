@@ -35,6 +35,7 @@ import {
     recordSurgeryNote,
 } from "@/lib/actions/theatre.actions";
 import { SURGERY_STATUSES } from "@/lib/clinical/theatre";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 interface PatientLite { _id: string; fullName?: string; patientId?: string }
 interface TheatreRow { _id: string; name?: string; location?: string }
@@ -138,7 +139,7 @@ export function TheatreManager({
             setTheatreName_(""); setTheatreLoc("");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setAddingTheatre(false);
         }
@@ -151,7 +152,7 @@ export function TheatreManager({
             toast.success("Theatre removed");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }
@@ -189,7 +190,7 @@ export function TheatreManager({
             setDurationMinutes("60"); setCost(""); setSurgeonId(""); setPreOpNote("");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBooking(false);
         }
@@ -202,7 +203,7 @@ export function TheatreManager({
             toast.success(status === "completed" ? "Case completed and billed" : "Status updated");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }
@@ -217,7 +218,7 @@ export function TheatreManager({
             toast.success(kind === "preOp" ? "Pre-op note saved" : "Post-op note saved");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusyId(null);
         }

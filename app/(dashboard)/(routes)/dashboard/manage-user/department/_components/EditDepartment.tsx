@@ -4,19 +4,19 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
 
-import { Button} from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 
 import {
   Form,
   FormControl,
-  FormDescription,
   FormField,
   FormItem,
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { useParams, usePathname, useRouter } from "next/navigation";
+import { Textarea } from "@/components/ui/textarea";
+import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { updateDepartment } from "@/lib/actions/department.actions";
 
@@ -24,45 +24,48 @@ import { updateDepartment } from "@/lib/actions/department.actions";
 interface EditDepartmentProps {
   _id: string;
   name: string;
-  createdBy: string;
+  description?: string;
 }
 
 const formSchema = z.object({
-  name: z.string().min(2, {
-    message: "name must be at least 2 characters.",
+  name: z.string().trim().min(2, {
+    message: "Name must be at least 2 characters.",
   }),
-  createdBy: z.string().min(2, {
-    message: "name must be at least 2 characters.",
-  }),
+  description: z.string().optional(),
 });
 
 export function EditDepartment({ initialData }: { initialData: EditDepartmentProps }) {
 
   const router = useRouter();
   const path = usePathname();
-  const params = useParams();
 
-  const departmentId = params.departmentId as string;
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
-    defaultValues: initialData,
+    defaultValues: {
+      name: initialData?.name ?? "",
+      description: initialData?.description ?? "",
+    },
   });
 
   const { isSubmitting } = form.formState;
 
-  // 2. Define a submit handler.
   async function onSubmit(values: z.infer<typeof formSchema>) {
     try {
-      await updateDepartment(departmentId, values, path);
-      router.push(`/dashboard/manager-user/department`);
-      form.reset();
-      toast.success("Update Successfully",{
-        description: "Update house  successfully...",
+      const result = await updateDepartment(initialData._id, values, path);
+      if (!result?.success) {
+        toast.error("Could not update department", {
+          description: result?.error || "Please try again.",
+        });
+        return;
+      }
+      toast.success("Department updated", {
+        description: `"${values.name}" has been saved.`,
       });
+      router.push(`/dashboard/manage-user/department`);
+      router.refresh();
     } catch (error) {
-
-      console.log("error happened while updating day", error);
-      toast("Something went wrong",{
+      console.log("error happened while updating department", error);
+      toast.error("Something went wrong", {
         description: "Please try again later...",
       });
     }
@@ -77,9 +80,9 @@ export function EditDepartment({ initialData }: { initialData: EditDepartmentPro
             name="name"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Enter House Name</FormLabel>
+                <FormLabel>Department name</FormLabel>
                 <FormControl>
-                  <Input placeholder="Enter " {...field} />
+                  <Input placeholder="e.g. Optometry" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -87,16 +90,13 @@ export function EditDepartment({ initialData }: { initialData: EditDepartmentPro
           />
           <FormField
             control={form.control}
-            name="createdBy"
+            name="description"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Enter Created by</FormLabel>
+                <FormLabel>Description (optional)</FormLabel>
                 <FormControl>
-                  <Input placeholder="Enter created By" {...field} />
+                  <Textarea placeholder="What this department does" {...field} />
                 </FormControl>
-                <FormDescription>
-                  You can change to suit your needs...
-                </FormDescription>
                 <FormMessage />
               </FormItem>
             )}

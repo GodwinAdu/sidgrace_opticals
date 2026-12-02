@@ -21,7 +21,14 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
-import { createStaff } from "@/lib/actions/staff.actions"
+import { createStaff, updateStaff } from "@/lib/actions/staff.actions"
+import { friendlyError, isActionError } from "@/lib/helpers/action-error"
+
+/** Turns a stored date into a Date, falling back when it's missing or invalid. */
+const toDate = (value: unknown, fallback = new Date()) => {
+    const d = value ? new Date(value as string) : fallback
+    return Number.isNaN(d.getTime()) ? fallback : d
+}
 
 // TypeScript interfaces
 interface IDepartment {
@@ -216,7 +223,7 @@ export default function CreateUser({ departments, roles, type, initialData }: Cr
                 fullName: initialData?.fullName,
                 email: initialData?.email,
                 phone: initialData?.phone,
-                dateOfBirth: new Date(initialData?.dateOfBirth),
+                dateOfBirth: toDate(initialData?.dateOfBirth),
                 gender: initialData?.gender,
                 address: initialData?.address,
                 city: initialData?.city,
@@ -227,7 +234,7 @@ export default function CreateUser({ departments, roles, type, initialData }: Cr
                 department: initialData?.department,
                 specialization: initialData?.specialization,
                 licenseNumber: initialData?.licenseNumber,
-                startDate:new Date( initialData?.startDate),
+                startDate: toDate(initialData?.startDate),
                 bio: initialData?.bio,
                 username: initialData?.username,
                 isActive: initialData?.isActive,
@@ -283,23 +290,32 @@ export default function CreateUser({ departments, roles, type, initialData }: Cr
                     delete updateData.password
                     delete updateData.confirmPassword
                 }
-                // await updateStaff(initialData._id, updateData)
+                const result = await updateStaff(initialData._id, updateData)
+                if (!result?.success) {
+                    toast.error("Could not update user", { description: result?.error || "Please try again." })
+                    return
+                }
                 toast.success("User Updated Successfully", {
                     description: `${data.fullName}'s information has been updated.`,
                 })
             } else {
-                await createStaff(data)
+                const created = await createStaff(data)
+                if (isActionError(created)) {
+                    toast.error("Staff member not created", { description: created.error, duration: 9000 })
+                    return
+                }
                 toast.success("User Created Successfully", {
-                    description: `${data.fullName} has been added as a ${data.role}.`,
+                    description: `${data.fullName} has been added as ${data.role}. Give them their username (${data.username}) and temporary password in person.`,
                 })
             }
 
-            // Redirect to staff page
+            // Redirect to staff page (refresh so the list shows the saved values)
             router.push("/dashboard/manage-user/staff")
+            router.refresh()
         } catch (error) {
             console.error(`Error ${isUpdate ? "updating" : "creating"} user:`, error)
-            toast.error(`Error ${isUpdate ? "Updating" : "Creating"} User`, {
-                description: `There was an error ${isUpdate ? "updating" : "creating"} the user. Please try again.`,
+            toast.error(isUpdate ? "Changes not saved" : "Staff member not created", {
+                description: friendlyError(error),
             })
         }
     }

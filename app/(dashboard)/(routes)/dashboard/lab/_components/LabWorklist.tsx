@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { useRouter, usePathname } from "next/navigation";
 import { Loader2, FlaskConical, ScanLine, CheckCircle2, X } from "lucide-react";
 import { updateLabOrderStatus, enterLabResults } from "@/lib/actions/lab-order.actions";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 interface Test { name: string; result?: string; unit?: string; referenceRange?: string; flag?: "normal" | "high" | "low" | "abnormal" | "" }
 interface Order {
@@ -44,7 +45,7 @@ export function LabWorklist({ orders }: { orders: Order[] }) {
             toast.success(`Marked ${status}`);
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusy(null);
         }
@@ -64,7 +65,7 @@ export function LabWorklist({ orders }: { orders: Order[] }) {
             setResultsFor(null);
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusy(null);
         }

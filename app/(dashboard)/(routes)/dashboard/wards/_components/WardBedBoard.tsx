@@ -18,6 +18,7 @@ import { Loader2, Plus, BedDouble, Trash2, Wrench, Undo2 } from "lucide-react";
 import { formatMoney } from "@/lib/utils";
 import { createWard, deleteWard } from "@/lib/actions/ward.actions";
 import { createBed, updateBedStatus, deleteBed } from "@/lib/actions/bed.actions";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 interface BedRow {
     _id: string;
@@ -61,7 +62,7 @@ export function WardBedBoard({ board, currency = "" }: { board: WardRow[]; curre
             setWardName(""); setWardType("general"); setWardRate("0");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setSavingWard(false);
         }
@@ -74,7 +75,7 @@ export function WardBedBoard({ board, currency = "" }: { board: WardRow[]; curre
             toast.success("Ward deleted");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusy(null);
         }
@@ -90,7 +91,7 @@ export function WardBedBoard({ board, currency = "" }: { board: WardRow[]; curre
             setBedLabel((p) => ({ ...p, [wardId]: "" }));
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusy(null);
         }
@@ -102,7 +103,7 @@ export function WardBedBoard({ board, currency = "" }: { board: WardRow[]; curre
             await updateBedStatus(bedId, status, path);
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusy(null);
         }
@@ -114,7 +115,7 @@ export function WardBedBoard({ board, currency = "" }: { board: WardRow[]; curre
             await deleteBed(bedId);
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setBusy(null);
         }

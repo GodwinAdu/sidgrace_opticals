@@ -17,6 +17,7 @@ import { Calendar, Check, ChevronRight, Loader2, Plus, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { createPatient, updatePatient } from "@/lib/actions/patient.actions"
+import { friendlyError, isActionError } from "@/lib/helpers/action-error"
 
 interface PatientFormData {
   // Personal Information
@@ -232,9 +233,13 @@ export default function RegisterPatientPage({ type, initialData }: RegisterPatie
           emergencyPhone: formData.emergencyContactPhone,
         }
 
-        await createPatient(patientData)
+        const created = await createPatient(patientData)
+        if (isActionError(created)) {
+          toast.error("Patient not registered", { description: created.error, duration: 9000 })
+          return
+        }
         toast.success("Patient registered successfully", {
-          description: `Patient ID: ${patientId}`,
+          description: `${formData.fullName} — Patient ID: ${patientId}`,
         })
       } else {
         // Update existing patient
@@ -247,17 +252,25 @@ export default function RegisterPatientPage({ type, initialData }: RegisterPatie
           emergencyPhone: formData.emergencyContactPhone,
         }
 
-        await updatePatient(initialData.patientId, updatedPatientData)
+        // updatePatient looks the record up by its database _id (not the PAT- number)
+        const updated = await updatePatient(initialData._id, updatedPatientData)
+        if (isActionError(updated)) {
+          toast.error("Changes not saved", { description: updated.error, duration: 9000 })
+          return
+        }
         toast.success("Patient updated successfully", {
-          description: `Patient ID: ${initialData.patientId}`,
+          description: `${formData.fullName} — Patient ID: ${initialData.patientId}`,
         })
       }
 
       // Redirect to the patients list
       router.push("/dashboard/manage-patient/patients")
+      router.refresh()
     } catch (error) {
-      console.log("Something went wrong", error)
-      toast.error(type === "create" ? "Failed to register patient" : "Failed to update patient")
+      console.log("Patient save failed", error)
+      toast.error(type === "create" ? "Patient not registered" : "Changes not saved", {
+        description: friendlyError(error),
+      })
     } finally {
       setIsSubmitting(false)
     }

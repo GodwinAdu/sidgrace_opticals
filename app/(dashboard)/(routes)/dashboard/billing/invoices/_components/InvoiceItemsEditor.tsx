@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { useRouter, usePathname } from "next/navigation";
 import { Loader2, Plus, X, Save } from "lucide-react";
 import { updateInvoiceItems } from "@/lib/actions/invoice.actions";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 interface Item {
     description?: string;
@@ -80,7 +81,7 @@ export function InvoiceItemsEditor({ invoice, currency = "" }: { invoice: Invoic
             toast.success("Invoice updated");
             router.refresh();
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Something went wrong");
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
         } finally {
             setSaving(false);
         }

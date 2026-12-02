@@ -39,6 +39,7 @@ import {
     setVendorActive,
     deleteVendor,
 } from "@/lib/actions/accounting/vendor.actions";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 interface VendorRow {
     _id: string;
@@ -147,7 +148,7 @@ export default function VendorManager({
                 setOpen(false);
                 router.refresh();
             } catch (error) {
-                toast.error(error instanceof Error ? error.message : "Something went wrong");
+                toast.error(friendlyError(error, "Something went wrong. Please try again."));
             }
         });
     };
@@ -165,7 +166,7 @@ export default function VendorManager({
                 }
                 router.refresh();
             } catch (error) {
-                toast.error(error instanceof Error ? error.message : "Something went wrong");
+                toast.error(friendlyError(error, "Something went wrong. Please try again."));
             } finally {
                 setBusyId(null);
             }
@@ -180,7 +181,7 @@ export default function VendorManager({
                 toast.success("Vendor deleted");
                 router.refresh();
             } catch (error) {
-                toast.error(error instanceof Error ? error.message : "Vendor cannot be deleted");
+                toast.error(friendlyError(error, "Vendor cannot be deleted"));
             } finally {
                 setBusyId(null);
             }

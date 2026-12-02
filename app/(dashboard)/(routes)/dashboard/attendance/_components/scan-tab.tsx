@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { ImageIcon, Save, Upload, X, Plus, Image as ImageIcon2 } from "lucide-react";
 import { toast } from "sonner";
 import { uploadFile } from "@/lib/actions/upload.actions";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 interface ScanImage {
     url: string;
@@ -86,7 +87,7 @@ export default function ScanTab({ initialData, onSave, onChange, autoSave = fals
             }
             toast.success(`${fileArray.length} file(s) uploaded`);
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Upload failed");
+            toast.error(friendlyError(e, "Upload failed"));
         } finally {
             setUploading(false);
         }

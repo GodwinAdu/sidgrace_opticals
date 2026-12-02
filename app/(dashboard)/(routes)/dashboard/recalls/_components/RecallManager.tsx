@@ -16,6 +16,7 @@ import { useRouter, usePathname } from "next/navigation";
 import { Loader2, Plus, Search, User2, Bell, Trash2, CalendarClock } from "lucide-react";
 import { fetchPatientBySearch } from "@/lib/actions/patient.actions";
 import { createRecall, updateRecallStatus, sendRecallReminder, deleteRecall } from "@/lib/actions/recall.actions";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 interface Recall {
     _id: string;
@@ -65,7 +66,7 @@ export function RecallManager({ recalls }: { recalls: Recall[] }) {
             toast.success("Recall scheduled");
             setPatient(null); setTerm(""); setResults([]); setDueDate("");
             router.refresh();
-        } catch { toast.error("Something went wrong"); } finally { setSaving(false); }
+        } catch (e) { toast.error(friendlyError(e, "Something went wrong. Please try again.")); } finally { setSaving(false); }
     };
 
     const remind = async (id: string) => {
@@ -75,7 +76,7 @@ export function RecallManager({ recalls }: { recalls: Recall[] }) {
             if (res?.sent) toast.success("Reminder sent");
             else toast.warning("Reminder not sent", { description: res?.reason || "Unknown reason" });
             router.refresh();
-        } catch { toast.error("Something went wrong"); } finally { setBusyId(null); }
+        } catch (e) { toast.error(friendlyError(e, "Something went wrong. Please try again.")); } finally { setBusyId(null); }
     };
 
     const setStatus = async (id: string, status: string) => {
@@ -83,7 +84,7 @@ export function RecallManager({ recalls }: { recalls: Recall[] }) {
             setBusyId(id);
             await updateRecallStatus(id, status, path);
             router.refresh();
-        } catch { toast.error("Something went wrong"); } finally { setBusyId(null); }
+        } catch (e) { toast.error(friendlyError(e, "Something went wrong. Please try again.")); } finally { setBusyId(null); }
     };
 
     const remove = async (id: string) => {
@@ -92,7 +93,7 @@ export function RecallManager({ recalls }: { recalls: Recall[] }) {
             await deleteRecall(id);
             toast.success("Recall removed");
             router.refresh();
-        } catch { toast.error("Something went wrong"); } finally { setBusyId(null); }
+        } catch (e) { toast.error(friendlyError(e, "Something went wrong. Please try again.")); } finally { setBusyId(null); }
     };
 
     const isOverdue = (d: string, status: string) => new Date(d) < new Date() && !["completed", "cancelled"].includes(status);

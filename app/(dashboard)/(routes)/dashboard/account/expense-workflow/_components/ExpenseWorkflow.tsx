@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/select";
 import { formatMoney } from "@/lib/utils";
 import { capture, submit } from "@/lib/actions/accounting/expense.actions";
+import { friendlyError } from "@/lib/helpers/action-error";
 
 interface AccountOption {
     _id: string;
@@ -146,7 +147,7 @@ export default function ExpenseWorkflow({
                 resetForm();
                 router.refresh();
             } catch (error) {
-                toast.error(error instanceof Error ? error.message : "Something went wrong");
+                toast.error(friendlyError(error, "Something went wrong. Please try again."));
             }
         });
     };
@@ -167,7 +168,7 @@ export default function ExpenseWorkflow({
                 toast.success("Expense submitted for approval");
                 router.refresh();
             } catch (error) {
-                toast.error(error instanceof Error ? error.message : "Something went wrong");
+                toast.error(friendlyError(error, "Something went wrong. Please try again."));
             } finally {
                 setBusyId(null);
             }
