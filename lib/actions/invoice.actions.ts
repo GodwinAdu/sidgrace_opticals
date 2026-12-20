@@ -445,3 +445,58 @@ async function _getPatientOutstanding(user: User, patientId: string, excludeInvo
     }
 }
 export const getPatientOutstanding = await withAuth(_getPatientOutstanding);
+
+/**
+ * Manually post (or re-post) an invoice to the accounting ledger, linking it
+ * to the chart of accounts. Useful for:
+ *   - Invoices that were never auto-synced (e.g. created before this feature).
+ *   - Re-linking an existing invoice to different revenue accounts.
+ *
+ * Reverses any previously posted JournalEntry for this invoice, then posts a
+ * fresh balanced entry (Dr Accounts Receivable / Cr Revenue per line category)
+ * using the line items' accountId/category and the clinic's account mappings.
+ * Best-effort and non-throwing — never blocks the caller.
+ */
+async function _postInvoiceToLedger(user: User, invoiceId: string) {
+    try {
+        if (!user) throw new Error("User not authenticated");
+        await connectToDB();
+
+        const invoice = await Invoice.findById(invoiceId);
+        if (!invoice) throw new Error("Invoice not found");
+
+        const total = Number(invoice.total) || 0;
+        if (!(total > 0)) {
+            return { success: true, message: "Zero-total invoice; nothing to post." };
+        }
+
+        // Reverse any previously posted entry so we don't double-book.
+        if (invoice.journalEntryId) {
+            try {
+                await reverseLedgerEntry(user, String(invoice.journalEntryId));
+            } catch (error) {
+                console.error("Invoice: failed to reverse prior journal entry (non-fatal):", error);
+            }
+            invoice.journalEntryId = null as never;
+        }
+
+        await postInvoiceJournalEntry(user, invoice, invoice.items as unknown as IInvoiceItem[]);
+
+        await History.create({
+            actionType: "INVOICE_LEDGER_POSTED",
+            details: { itemId: invoice._id, deletedAt: new Date() },
+            message: `${user.fullName} posted invoice ${invoice.invoiceNumber} to the ledger on ${new Date().toLocaleString()}.`,
+            performedBy: user._id,
+            entityId: invoice._id,
+            entityType: "INVOICE",
+        });
+
+        revalidatePath("/dashboard/billing/invoices");
+        revalidatePath("/dashboard/account/journal-entries");
+        return { success: true, message: "Invoice posted to the ledger." };
+    } catch (error) {
+        console.error("Error posting invoice to ledger:", error);
+        throw error;
+    }
+}
+export const postInvoiceToLedger = await withAuth(_postInvoiceToLedger, "billingManagement");

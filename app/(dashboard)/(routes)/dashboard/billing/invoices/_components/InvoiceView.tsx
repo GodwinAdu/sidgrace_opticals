@@ -1,14 +1,17 @@
 "use client";
 
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { FileDown, Printer, ReceiptText, Zap } from "lucide-react";
+import { FileDown, Printer, ReceiptText, Zap, CheckCircle2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { friendlyError } from "@/lib/helpers/action-error";
 import { buildEposReceiptXml, eposEndpoint, sendToEposPrinter } from "@/lib/clinical/epos-receipt";
 import { printReceiptDirect } from "@/lib/print/receipt-printer";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { formatMoney } from "@/lib/utils";
+import { postInvoiceToLedger } from "@/lib/actions/invoice.actions";
 
 interface Item { description: string; tooth?: number | null; quantity: number; unitPrice: number; amount: number; }
 interface Invoice {
@@ -26,6 +29,7 @@ interface Invoice {
     notes?: string;
     createdAt?: string;
     dueDate?: string | null;
+    journalEntryId?: string | null;
 }
 interface Payment {
     _id?: string;
@@ -241,6 +245,26 @@ export function InvoiceView({
 
     const print = () => window.print();
 
+    const [posting, setPosting] = useState(false);
+
+    const postToLedger = async () => {
+        try {
+            setPosting(true);
+            const res = await postInvoiceToLedger(invoice._id);
+            if (res?.success) {
+                toast.success("Posted to ledger");
+                // Refresh so the linked JournalEntry reflects in the UI.
+                window.location.reload();
+            } else {
+                toast.error(res?.message || "Could not post to ledger");
+            }
+        } catch (e) {
+            toast.error(friendlyError(e, "Something went wrong. Please try again."));
+        } finally {
+            setPosting(false);
+        }
+    };
+
     return (
         <>
         <Card className="print:border-0 print:shadow-none">
@@ -370,6 +394,29 @@ export function InvoiceView({
                     <Button variant="outline" onClick={exportPdf}>
                         <FileDown className="mr-2 h-4 w-4" /> Download PDF
                     </Button>
+                    {!invoice.journalEntryId && (
+                        <>
+                            <Button
+                                variant="outline"
+                                onClick={postToLedger}
+                                disabled={posting || invoice.total <= 0}
+                                className="text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-900/20"
+                            >
+                                {posting ? (
+                                    <>
+                                        <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Posting…
+                                    </>
+                                ) : (
+                                    <>
+                                        <CheckCircle2 className="mr-2 h-4 w-4" /> Post to Ledger
+                                    </>
+                                )}
+                            </Button>
+                            <p className="text-xs text-muted-foreground mt-1">
+                                Link this invoice to the chart of accounts and post a balanced journal entry.
+                            </p>
+                        </>
+                    )}
                 </div>
             </CardContent>
         </Card>
