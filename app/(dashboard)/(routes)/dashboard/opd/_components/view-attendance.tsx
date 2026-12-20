@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { format } from "date-fns"
-import { Calendar, Info, Search } from "lucide-react"
+import { Calendar, Info, MoreHorizontal, Search, Stethoscope } from "lucide-react"
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
@@ -16,13 +16,19 @@ import {
     DialogTrigger,
     DialogClose,
 } from "@/components/ui/dialog"
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { calculateAge } from "@/lib/utils"
 import { EmptyState } from "./empty-state"
+import useClientRole from "@/hooks/use-client-role"
+import Link from "next/link"
 
-
-// Define types for our data
 // `getAllAttendances` returns rows shaped
 // `{ _id, patient: <fullName string>, visitDate: <formatted "PPP" string>, status, ...rawDoc }`.
 // `patientId` (when present via the raw spread) is only populated with
@@ -58,14 +64,48 @@ const getStatusColor = (status: string) => {
     }
 }
 
-export function AttendanceDialog({ data , isLoading = false }: AttendanceDialogProps) {
+/** Three-dot action menu on each attendance row. */
+function RowActions({ record, onClose }: { record: AttendanceRecord; onClose: () => void }) {
+    const { role, isLoading } = useClientRole()
+
+    // Don't render the menu at all while the role is loading or the user has
+    // no actions available, so the column stays tidy.
+    const canAttend = !isLoading && !!role?.attendantManagement
+
+    if (!canAttend) return null
+
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" className="h-7 w-7">
+                    <MoreHorizontal className="h-4 w-4" />
+                    <span className="sr-only">Actions</span>
+                </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+                <DropdownMenuItem asChild onClick={onClose}>
+                    <Link
+                        href={`/dashboard/attendance/${record._id}`}
+                        className="flex items-center gap-2"
+                    >
+                        <Stethoscope className="h-4 w-4" />
+                        Attend To
+                    </Link>
+                </DropdownMenuItem>
+            </DropdownMenuContent>
+        </DropdownMenu>
+    )
+}
+
+export function AttendanceDialog({ data, isLoading = false }: AttendanceDialogProps) {
     const [searchTerm, setSearchTerm] = useState("")
     const [open, setOpen] = useState(false)
 
-    // Filter data based on search term
     const filteredData = data.filter((record) =>
         (record.patient ?? "").toLowerCase().includes(searchTerm.toLowerCase()),
     )
+
+    const hasActions = true // column always reserved; RowActions hides itself when unused
 
     return (
         <Dialog open={open} onOpenChange={setOpen}>
@@ -91,7 +131,7 @@ export function AttendanceDialog({ data , isLoading = false }: AttendanceDialogP
                 <div className="mt-4 max-h-[60vh] overflow-auto">
                     {isLoading ? (
                         <div className="flex flex-col items-center justify-center py-8">
-                            <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent"></div>
+                            <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
                             <p className="mt-2 text-sm text-muted-foreground">Loading attendance records...</p>
                         </div>
                     ) : filteredData.length > 0 ? (
@@ -102,6 +142,7 @@ export function AttendanceDialog({ data , isLoading = false }: AttendanceDialogP
                                     <TableHead>Visit Date</TableHead>
                                     <TableHead>Status</TableHead>
                                     <TableHead>Follow-up</TableHead>
+                                    <TableHead className="w-10" />
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
@@ -135,7 +176,9 @@ export function AttendanceDialog({ data , isLoading = false }: AttendanceDialogP
                                         </TableCell>
                                         <TableCell>
                                             <Badge className={getStatusColor(record.status)}>
-                                                {record.status ? record.status.charAt(0).toUpperCase() + record.status.slice(1) : "Unknown"}
+                                                {record.status
+                                                    ? record.status.charAt(0).toUpperCase() + record.status.slice(1)
+                                                    : "Unknown"}
                                             </Badge>
                                         </TableCell>
                                         <TableCell>
@@ -144,6 +187,9 @@ export function AttendanceDialog({ data , isLoading = false }: AttendanceDialogP
                                             ) : (
                                                 <span className="text-muted-foreground">None</span>
                                             )}
+                                        </TableCell>
+                                        <TableCell className="text-right">
+                                            <RowActions record={record} onClose={() => setOpen(false)} />
                                         </TableCell>
                                     </TableRow>
                                 ))}
@@ -154,7 +200,9 @@ export function AttendanceDialog({ data , isLoading = false }: AttendanceDialogP
                             icon={Info}
                             title="No attendance records found"
                             description={
-                                searchTerm ? "Try adjusting your search term" : "There are no patient visits scheduled for today"
+                                searchTerm
+                                    ? "Try adjusting your search term"
+                                    : "There are no patient visits scheduled for today"
                             }
                             className="py-12"
                         />

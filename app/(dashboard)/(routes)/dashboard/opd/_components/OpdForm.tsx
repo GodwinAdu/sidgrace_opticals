@@ -624,7 +624,7 @@ export function OpdPatientManagement({ initialAttendances = [] }: { initialAtten
             router.refresh()
 
             toast.success("Patient data recorded", {
-                description: `Vital signs  results for ${savedName} have been saved. Ready for the next patient.`,
+                description: `Vital signs results for ${savedName} have been saved. Ready for the next patient.`,
             })
         } catch (error) {
             console.log(error)
