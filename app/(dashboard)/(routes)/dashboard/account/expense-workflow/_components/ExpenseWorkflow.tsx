@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { toast } from "sonner";
-import { Loader2, Plus, Send, Receipt } from "lucide-react";
+import { Loader2, Plus, Send, Receipt, BookCheck } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,7 +26,7 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import { formatMoney } from "@/lib/utils";
-import { capture, submit } from "@/lib/actions/accounting/expense.actions";
+import { capture, submit, post as postExpense } from "@/lib/actions/accounting/expense.actions";
 import { friendlyError } from "@/lib/helpers/action-error";
 
 interface AccountOption {
@@ -169,6 +169,21 @@ export default function ExpenseWorkflow({
                 router.refresh();
             } catch (error) {
                 toast.error(friendlyError(error, "Something went wrong. Please try again."));
+            } finally {
+                setBusyId(null);
+            }
+        });
+    };
+
+    const postToLedger = (id: string) => {
+        setBusyId(id);
+        startTransition(async () => {
+            try {
+                await postExpense(id, path);
+                toast.success("Expense posted to the ledger");
+                router.refresh();
+            } catch (error) {
+                toast.error(friendlyError(error, "Could not post this expense"));
             } finally {
                 setBusyId(null);
             }
@@ -334,6 +349,19 @@ export default function ExpenseWorkflow({
                                                             <Send className="mr-2 h-4 w-4" />
                                                         )}
                                                         Submit
+                                                    </Button>
+                                                ) : e.status === "approved" ? (
+                                                    <Button
+                                                        size="sm"
+                                                        onClick={() => postToLedger(e._id)}
+                                                        disabled={isPending && busyId === e._id}
+                                                    >
+                                                        {isPending && busyId === e._id ? (
+                                                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                                        ) : (
+                                                            <BookCheck className="mr-2 h-4 w-4" />
+                                                        )}
+                                                        Post to ledger
                                                     </Button>
                                                 ) : (
                                                     <span className="text-xs text-muted-foreground">—</span>

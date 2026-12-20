@@ -409,9 +409,27 @@ async function _approve(user: User, id: string, path?: string) {
             entityType: "EXPENSE",
         });
 
+        // Final approval → post to the ledger straight away so the expense
+        // syncs to accounting. If posting is blocked (e.g. closed period) the
+        // expense stays "approved" and can be posted later from the workflow.
+        let postWarning = "";
+        let entryNo = "";
+        if (fullyApproved) {
+            try {
+                entryNo = await postExpenseInternal(user, expense);
+            } catch (postError) {
+                postWarning = postError instanceof Error ? postError.message : String(postError);
+                console.error("Auto-post after approval failed:", postError);
+            }
+        }
+
         revalidatePath(EXPENSE_PATH);
+        revalidatePath(LEDGER_PATH);
         if (path) revalidatePath(path);
-        return JSON.parse(JSON.stringify(expense));
+        const result = JSON.parse(JSON.stringify(expense));
+        result.entryNo = entryNo;
+        result.warnings = postWarning ? [`Approved, but not posted to the ledger: ${postWarning}`] : [];
+        return result;
     } catch (error) {
         console.error("Error approving expense:", error);
         throw error;
@@ -486,6 +504,88 @@ export const reject = await withAuth(_reject, "accountingApprove");
  * `journalEntryId` is linked. The entry carries the expense's `vendorId` so
  * vendor spend is reportable (R11.2). Gated by `accountingPost`; audited.
  */
+/**
+ * Shared posting core: writes the balanced Dr expense / Cr cash-or-payable
+ * journal entry for an APPROVED expense, marks it posted and links the entry.
+ * Used by the manual `post` action and automatically by `approve` once the
+ * final approval lands, so approved expenses sync to the ledger without a
+ * separate step.
+ */
+async function postExpenseInternal(user: User, expense: InstanceType<typeof Expense>) {
+    if (expense.status === "posted" || expense.journalEntryId) throw new Error("This expense is already posted");
+    if (expense.status !== "approved") {
+        throw new Error("Only a fully approved expense can be posted to the ledger");
+    }
+
+    const amount = Number(expense.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+        throw new Error("The expense amount must be positive to post");
+    }
+
+    // Block posting into a closed period (R5.6).
+    const period = await findPeriodForDate(expense.date);
+    if (period && period.status === "closed") {
+        throw new Error(
+            "The expense date falls in a closed accounting period. Reopen the period before posting.",
+        );
+    }
+
+    // Build the balanced lines: debit expense, credit cash/payable.
+    const lines = [
+        { accountId: expense.expenseAccountId, debit: amount, credit: 0, memo: expense.payee || "" },
+        { accountId: expense.creditAccountId, debit: 0, credit: amount, memo: expense.payee || "" },
+    ];
+    if (!isBalanced(lines as unknown as JournalLineInput[])) {
+        throw new Error(
+            "Expense posting is not balanced: debit expense must equal credit cash/payable (> 0).",
+        );
+    }
+
+    const year = new Date().getFullYear();
+    const seq = await nextSequence(`journal-${year}`);
+    const entryNo = `JE-${year}-${String(seq).padStart(5, "0")}`;
+
+    const entry = await JournalEntry.create({
+        entryNo,
+        date: expense.date,
+        memo: expense.description || `Expense ${expense.expenseNo}`,
+        status: "posted",
+        basis: "accrual",
+        source: "expense",
+        sourceId: expense._id,
+        vendorId: expense.vendorId || null,
+        lines,
+        postedBy: user._id,
+        postedAt: new Date(),
+        createdBy: user._id,
+        action_type: "created",
+    });
+
+    expense.status = "posted";
+    expense.journalEntryId = entry._id as never;
+    expense.mod_flag = true;
+    expense.modifiedBy = user._id as never;
+    expense.action_type = "updated";
+    await expense.save();
+
+    await History.create({
+        actionType: "EXPENSE_POSTED",
+        details: {
+            itemId: expense._id,
+            expenseNo: expense.expenseNo,
+            journalEntryId: entry._id,
+            entryNo,
+            amount,
+        },
+        message: `${user.fullName} posted expense ${expense.expenseNo} as journal entry ${entryNo} on ${new Date().toLocaleString()}.`,
+        performedBy: user._id,
+        entityId: expense._id,
+        entityType: "EXPENSE",
+    });
+
+    return entryNo;
+}
+
 async function _post(user: User, id: string, path?: string) {
     try {
         if (!user) throw new Error("User not authenticated");
@@ -494,76 +594,7 @@ async function _post(user: User, id: string, path?: string) {
 
         const expense = await Expense.findById(id);
         if (!expense || expense.del_flag) throw new Error("Expense not found");
-        if (expense.status === "posted") throw new Error("This expense is already posted");
-        if (expense.status !== "approved") {
-            throw new Error("Only a fully approved expense can be posted to the ledger");
-        }
-
-        const amount = Number(expense.amount);
-        if (!Number.isFinite(amount) || amount <= 0) {
-            throw new Error("The expense amount must be positive to post");
-        }
-
-        // Block posting into a closed period (R5.6).
-        const period = await findPeriodForDate(expense.date);
-        if (period && period.status === "closed") {
-            throw new Error(
-                "The expense date falls in a closed accounting period. Reopen the period before posting.",
-            );
-        }
-
-        // Build the balanced lines: debit expense, credit cash/payable.
-        const lines = [
-            { accountId: expense.expenseAccountId, debit: amount, credit: 0, memo: expense.payee || "" },
-            { accountId: expense.creditAccountId, debit: 0, credit: amount, memo: expense.payee || "" },
-        ];
-        if (!isBalanced(lines as unknown as JournalLineInput[])) {
-            throw new Error(
-                "Expense posting is not balanced: debit expense must equal credit cash/payable (> 0).",
-            );
-        }
-
-        const year = new Date().getFullYear();
-        const seq = await nextSequence(`journal-${year}`);
-        const entryNo = `JE-${year}-${String(seq).padStart(5, "0")}`;
-
-        const entry = await JournalEntry.create({
-            entryNo,
-            date: expense.date,
-            memo: expense.description || `Expense ${expense.expenseNo}`,
-            status: "posted",
-            basis: "accrual",
-            source: "expense",
-            sourceId: expense._id,
-            vendorId: expense.vendorId || null,
-            lines,
-            postedBy: user._id,
-            postedAt: new Date(),
-            createdBy: user._id,
-            action_type: "created",
-        });
-
-        expense.status = "posted";
-        expense.journalEntryId = entry._id as never;
-        expense.mod_flag = true;
-        expense.modifiedBy = user._id as never;
-        expense.action_type = "updated";
-        await expense.save();
-
-        await History.create({
-            actionType: "EXPENSE_POSTED",
-            details: {
-                itemId: expense._id,
-                expenseNo: expense.expenseNo,
-                journalEntryId: entry._id,
-                entryNo,
-                amount,
-            },
-            message: `${user.fullName} posted expense ${expense.expenseNo} as journal entry ${entryNo} on ${new Date().toLocaleString()}.`,
-            performedBy: user._id,
-            entityId: expense._id,
-            entityType: "EXPENSE",
-        });
+        await postExpenseInternal(user, expense);
 
         revalidatePath(EXPENSE_PATH);
         revalidatePath(LEDGER_PATH);

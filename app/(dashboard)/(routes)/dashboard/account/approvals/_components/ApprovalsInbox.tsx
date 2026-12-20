@@ -88,8 +88,14 @@ export default function ApprovalsInbox({
         setBusyId(id);
         startTransition(async () => {
             try {
-                await approve(id, path);
-                toast.success("Expense approved");
+                const result = (await approve(id, path)) as { status?: string; entryNo?: string; warnings?: string[] } | null;
+                const warnings = result?.warnings || [];
+                warnings.forEach((w) => toast.warning(w));
+                if (result?.status === "posted") {
+                    toast.success(`Expense approved and posted to the ledger${result.entryNo ? ` (${result.entryNo})` : ""}`);
+                } else {
+                    toast.success("Expense approved");
+                }
                 router.refresh();
             } catch (error) {
                 toast.error(

@@ -331,9 +331,12 @@ async function _createPharmacySale(user: User, values: CreatePharmacySaleInput, 
             const settings = await getSettingsInternal();
             const defaults = settings?.defaultAccounts || {};
 
-            const cogsCode = pickAccountCode(cogsLinkCode, defaults.expense);
+            // COGS goes to Cost of Goods Sold (5000) unless the product links its own
+            // account; fall back to the general expense default if 5000 is missing.
+            const cogsCode = pickAccountCode(cogsLinkCode, (defaults as { cogs?: string }).cogs || "5000");
             const inventoryCode = pickAccountCode(inventoryLinkCode, defaults.inventory);
-            const cogsAccountId = await resolveCodeToAccountId(cogsCode);
+            const cogsAccountId =
+                (await resolveCodeToAccountId(cogsCode)) ?? (await resolveCodeToAccountId(pickAccountCode(null, defaults.expense)));
             const inventoryAccountId = await resolveCodeToAccountId(inventoryCode);
 
             if (cogsAccountId && inventoryAccountId) {
