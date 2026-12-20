@@ -54,15 +54,15 @@ interface AccountPostedLine {
 /**
  * Pull every posted line that hits one account, flattened and date-ordered.
  *
- * Only `posted` entries contribute to ledger balances — drafts and the originals
- * that have been reversed out are excluded (R3.4). A reversing entry is itself a
- * normal `posted` entry, so the reversal's cancelling lines are included, which
- * is what nets a reversed original back out of the running balance.
+ * `posted` and `reversed` entries contribute to ledger balances; drafts are
+ * excluded. A reversed original stays in the ledger alongside its posted
+ * reversing entry so the pair nets to zero. Dropping the original would leave
+ * only the cancelling lines and double-negate the balance.
  */
 async function postedLinesForAccount(accountId: string, to?: Date): Promise<AccountPostedLine[]> {
     const query: Record<string, unknown> = {
         del_flag: false,
-        status: "posted",
+        status: { $in: ["posted", "reversed"] },
         "lines.accountId": accountId,
     };
     if (to) query.date = { $lte: to };

@@ -70,7 +70,7 @@ function periodForDate(date: Date): BudgetPeriod {
 async function loadStatementRows(window: { from: Date; to: Date }): Promise<StatementRow[]> {
     const entries = await JournalEntry.find({
         del_flag: false,
-        status: "posted",
+        status: { $in: ["posted", "reversed"] },
         date: { $gte: window.from, $lte: window.to },
     })
         .sort({ date: 1, createdAt: 1 })

@@ -64,16 +64,16 @@ function resolveWindow(args?: ReportPeriodArgs): { from?: Date; to?: Date } {
 /**
  * Load POSTED journal lines in the window and join each line to its
  * ChartAccount, producing the `StatementRow[]` the pure statements engine
- * consumes. Only `status: "posted"` entries contribute (drafts and reversed-out
- * originals are excluded); a reversing entry is itself posted so it nets its
- * original back out.
+ * consumes. `posted` and `reversed` entries contribute (drafts are excluded):
+ * a reversed original and its posted reversing entry are BOTH counted so they
+ * net to zero. Counting only the reversal would double-negate the original.
  *
  * The account join carries `type`/`subtype`/`isCashAccount` so the pure engine
  * can classify each line, and the entry's `basis`/`vendorId`/`date` ride along
  * for basis filtering, vendor spend, and period scoping.
  */
 async function loadStatementRows(window: { from?: Date; to?: Date }): Promise<StatementRow[]> {
-    const query: Record<string, unknown> = { del_flag: false, status: "posted" };
+    const query: Record<string, unknown> = { del_flag: false, status: { $in: ["posted", "reversed"] } };
     if (window.from || window.to) {
         const range: Record<string, Date> = {};
         if (window.from) range.$gte = window.from;

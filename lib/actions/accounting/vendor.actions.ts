@@ -310,7 +310,7 @@ async function _vendorSpendReport(user: User, period?: VendorSpendPeriod) {
         await connectToDB();
 
         const query: Record<string, unknown> = {
-            status: "posted",
+            status: { $in: ["posted", "reversed"] },
             vendorId: { $ne: null },
         };
         if (period?.from || period?.to) {
