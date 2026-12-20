@@ -557,6 +557,10 @@ interface IInvoiceItem {
     quantity: number;
     unitPrice: number;
     amount: number;
+    /** Revenue category (e.g. "Consultation", "Pharmacy Sales") driving per-category revenue account mapping. */
+    category?: string | null;
+    /** Chart-of-accounts account this line posts revenue to (ref ChartAccount). Null = use invoice/global default. */
+    accountId?: Types.ObjectId | null;
 }
 
 interface IInvoice extends Document {
@@ -584,6 +588,9 @@ interface IInvoice extends Document {
     action_type?: string | null;
     createdAt?: Date;
     updatedAt?: Date;
+    // Link to the posted JournalEntry (source:"invoice", sourceId=this _id)
+    // mirroring this invoice in the double-entry ledger.
+    journalEntryId?: Types.ObjectId | null;
 }
 
 interface IPayment extends Document {

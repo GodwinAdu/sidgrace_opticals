@@ -6,7 +6,8 @@ import Payment from "../models/payment.models";
 import Invoice from "../models/invoice.models";
 import History from "../models/history.models";
 import { User, withAuth } from "../helpers/auth";
-import { postLedgerEntry } from "./accounting/bridge.actions";
+import { getSettingsInternal } from "./accounting/accounting-settings.actions";
+import { postLedgerEntry, postLedgerEntryLines, resolveAccountByCode } from "./accounting/bridge.actions";
 
 interface PaymentValues {
     patientId: string;
@@ -68,18 +69,24 @@ async function _recordPayment(user: User, values: PaymentValues, path: string) {
             await recomputeInvoice(values.invoiceId);
         }
 
-        // Post the payment to the accounting ledger as income (Clinic Revenue).
-        await postLedgerEntry(user, {
-            type: "income",
-            category: values.method === "insurance" ? "Insurance Reimbursement" : "Procedure",
-            amount: Number(values.amount) || 0,
-            accountName: "Clinic Revenue",
-            method: values.method,
-            source: "payment",
-            sourceId: payment._id ? String(payment._id) : null,
-            patientId: values.patientId,
-            description: values.reference ? `Payment ref: ${values.reference}` : "Patient payment",
-        });
+        // Post the payment to the accounting ledger. When it settles an invoice,
+        // post an A/R settlement (Dr Cash / Cr Accounts Receivable) so the invoice's
+        // revenue (posted at creation) is not double-counted. Otherwise post income.
+        if (values.invoiceId) {
+            await postInvoicePaymentJournalEntry(user, values, payment._id ? String(payment._id) : null);
+        } else {
+            await postLedgerEntry(user, {
+                type: "income",
+                category: values.method === "insurance" ? "Insurance Reimbursement" : "Procedure",
+                amount: Number(values.amount) || 0,
+                accountName: "Clinic Revenue",
+                method: values.method,
+                source: "payment",
+                sourceId: payment._id ? String(payment._id) : null,
+                patientId: values.patientId,
+                description: values.reference ? `Payment ref: ${values.reference}` : "Patient payment",
+            });
+        }
 
         if (path) revalidatePath(path);
         return JSON.parse(JSON.stringify(payment));
@@ -87,6 +94,57 @@ async function _recordPayment(user: User, values: PaymentValues, path: string) {
         console.log("unable to record payment", error);
         throw error;
     }
+}
+
+/**
+ * Post an invoice-payment settlement as a balanced JournalEntry (source:"payment"):
+ *   Dr Cash            = amount paid
+ *   Cr Accounts Receivable = amount paid
+ *
+ * Settles the invoice's A/R (posted at creation) without re-booking revenue.
+ * Best-effort and non-throwing: a missing mapping never blocks recording a payment.
+ */
+async function postInvoicePaymentJournalEntry(
+    user: User,
+    values: { amount: number; method: string },
+    sourceId: string | null,
+): Promise<void> {
+    const amount = Number(values.amount) || 0;
+    if (!(amount > 0)) return;
+
+    const settings = await getSettingsInternal();
+    if (!settings) {
+        console.error("Payment: accounting settings unavailable; skipped ledger post.");
+        return;
+    }
+
+    const map = settings.defaultAccounts || {};
+    const cashCode = map.cash;
+    const arCode = map.accountsReceivable;
+
+    const [cashAccount, arAccount] = await Promise.all([
+        resolveAccountByCode(cashCode),
+        resolveAccountByCode(arCode),
+    ]);
+
+    if (!cashAccount || !arAccount) {
+        console.error(
+            `Payment: missing default account mapping for settlement (cash=${cashCode ?? "?"}, ar=${arCode ?? "?"}); skipped ledger post.`,
+        );
+        return;
+    }
+
+    const lines = [
+        { accountId: String(cashAccount._id), debit: amount, memo: `Patient payment (${values.method})` },
+        { accountId: String(arAccount._id), credit: amount, memo: `Patient payment (${values.method})` },
+    ];
+
+    await postLedgerEntryLines(user, {
+        lines,
+        memo: `Patient payment ${values.method}`,
+        source: "payment",
+        sourceId,
+    });
 }
 export const recordPayment = await withAuth(_recordPayment, "billingManagement");
 
@@ -180,17 +238,9 @@ async function _settlePatientOutstanding(
 
             await recomputeInvoice(String(invoice._id));
 
-            await postLedgerEntry(user, {
-                type: "income",
-                category: method === "insurance" ? "Insurance Reimbursement" : "Procedure",
-                amount: pay,
-                accountName: "Clinic Revenue",
-                method,
-                source: "payment",
-                sourceId: payment._id ? String(payment._id) : null,
-                patientId,
-                description: `Settlement for invoice ${invoice.invoiceNumber}`,
-            });
+            // Post an A/R settlement (Dr Cash / Cr A/R) for this invoice payment so
+            // the revenue booked at invoice creation is not double-counted.
+            await postInvoicePaymentJournalEntry(user, { amount: pay, method }, payment._id ? String(payment._id) : null);
 
             remaining -= pay;
             appliedTotal += pay;

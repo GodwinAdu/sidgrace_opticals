@@ -8,6 +8,13 @@ const InvoiceItemSchema = new Schema(
         quantity: { type: Number, default: 1 },
         unitPrice: { type: Number, default: 0 },
         amount: { type: Number, default: 0 },
+        // Revenue category for this line (e.g. "Consultation", "Optical Sales",
+        // "Pharmacy Sales", "Laboratory Sales"). Drives the per-category revenue
+        // account mapping in AccountingSettings when no accountId is set.
+        category: { type: String, default: "" },
+        // Chart-of-accounts account this line posts revenue to (overrides the
+        // category-based default). Null means "use the category / global default".
+        accountId: { type: Schema.Types.ObjectId, ref: "ChartAccount", default: null },
     },
     { _id: false }
 );
@@ -51,6 +58,11 @@ const InvoiceSchema = new Schema<IInvoice>(
             enum: ["created", "updated", "deleted", "restored"],
             default: "created",
         },
+        // Link to the posted JournalEntry (source:"invoice", sourceId=this _id)
+        // that mirrors this invoice in the double-entry ledger. Set on creation
+        // (Dr A/R / Cr Revenue) and re-posted when items change. Null until the
+        // bridge successfully posts.
+        journalEntryId: { type: Schema.Types.ObjectId, ref: "JournalEntry", default: null },
     },
     { timestamps: true }
 );

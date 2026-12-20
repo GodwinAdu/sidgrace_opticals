@@ -77,7 +77,7 @@ async function generateBridgeEntryNo(): Promise<string> {
  * bridge can log and skip the double-entry side without blocking the embedded
  * clinical/billing flow that triggered the post.
  */
-async function resolveAccountByCode(code: string | undefined | null) {
+export async function resolveAccountByCode(code: string | undefined | null) {
     if (!code) return null;
     return ChartAccount.findOne({ code: String(code), del_flag: { $ne: true } });
 }
@@ -94,7 +94,7 @@ async function resolveAccountByCode(code: string | undefined | null) {
  * The category lookup is case-insensitive and trims surrounding whitespace so a
  * posting labelled "Consultation" matches a mapping key " consultation ".
  */
-function pickCategoryCode(
+export function pickCategoryCode(
     byCategory: Record<string, string> | undefined | null,
     category: string | undefined | null,
     fallbackCode: string | undefined | null,

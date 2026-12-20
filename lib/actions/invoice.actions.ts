@@ -2,13 +2,18 @@
 
 import { revalidatePath } from "next/cache";
 import { connectToDB } from "../mongoose";
+import { Types } from "mongoose";
 import Invoice from "../models/invoice.models";
 import TreatmentPlan from "../models/treatment-plan.models";
+import ChartAccount from "../models/accounting/chart-account.models";
 import History from "../models/history.models";
 import { User, withAuth } from "../helpers/auth";
 import { deleteDocument } from "./trash.actions";
 import { computeInvoiceTotals } from "../finance/calc";
 import { nextSequence, nextUniqueNumber } from "../models/counter.models";
+import { getSettingsInternal } from "./accounting/accounting-settings.actions";
+import { postLedgerEntryLines, resolveAccountByCode, pickCategoryCode, reverseLedgerEntry } from "./accounting/bridge.actions";
+import { isBalanced } from "../accounting/ledger";
 
 interface InvoiceItemInput {
     description: string;
@@ -16,6 +21,12 @@ interface InvoiceItemInput {
     tooth?: number | null;
     quantity: number;
     unitPrice: number;
+    // Revenue category (e.g. "Consultation", "Optical Sales", "Pharmacy Sales",
+    // "Laboratory Sales") driving the per-category revenue account mapping.
+    category?: string | null;
+    // Chart-of-accounts account this line posts revenue to (overrides the
+    // category-based default).
+    accountId?: string | null;
 }
 
 interface InvoiceValues {
@@ -79,10 +90,143 @@ async function _createInvoice(user: User, values: InvoiceValues) {
         });
 
         await Promise.all([invoice.save(), history.save()]);
+
+        // Auto-sync to accounting: post a balanced double-entry JournalEntry
+        // (Dr Accounts Receivable / Cr Revenue per line category). Best-effort
+        // and non-throwing so an invoice is never blocked by a missing mapping.
+        try {
+            await postInvoiceJournalEntry(user, invoice, withAmounts as unknown as IInvoiceItem[]);
+        } catch (error) {
+            console.error("Invoice: auto-post to ledger failed (non-fatal):", error);
+        }
+
         return JSON.parse(JSON.stringify(invoice));
     } catch (error) {
         console.log("unable to create invoice", error);
         throw error;
+    }
+}
+
+/**
+ * Post the invoice as a balanced JournalEntry (source:"invoice", sourceId=invoice id):
+ *   Dr Accounts Receivable  = invoice total
+ *   Cr Revenue (per line category) = sum of line amounts mapped to each revenue account
+ *
+ * Resolves each line's revenue account from the item's `accountId` link (if set),
+ * else the clinic's per-category revenue mapping (`revenueByCategory`), else the
+ * global `revenue` default. Skips (no-op) when total is not positive or either
+ * side fails to resolve — never throws, never persists an unbalanced entry.
+ */
+async function postInvoiceJournalEntry(
+    user: User,
+    invoice: IInvoice,
+    withAmounts: IInvoiceItem[],
+): Promise<void> {
+    const total = Number(invoice.total) || 0;
+    if (!(total > 0)) return; // nothing to post for a zero/free invoice
+
+    const settings = await getSettingsInternal();
+    if (!settings) {
+        console.error("Invoice: accounting settings unavailable; skipped ledger post.");
+        return;
+    }
+
+    const map = settings.defaultAccounts || {};
+    const arCode = map.accountsReceivable;
+    const arAccount = await resolveAccountByCode(arCode);
+    if (!arAccount) {
+        console.error(`Invoice: no Accounts Receivable account (code ${arCode ?? "?"}); skipped ledger post.`);
+        return;
+    }
+
+    // Aggregate credits by resolved revenue account id.
+    const creditByAccount = new Map<string, { code: string; accountId: string; amount: number }>();
+    for (const line of withAmounts) {
+        const lineAmount = Number(line.amount) || 0;
+        if (!(lineAmount > 0)) continue;
+
+        let code: string | null = null;
+        let accountId: string | null = null;
+
+        // 1. Explicit per-line account link wins.
+        if (line.accountId) {
+            const acct = await ChartAccount.findById(line.accountId);
+            if (acct && acct.del_flag !== true) {
+                code = acct.code;
+                accountId = acct._id.toString();
+            }
+        }
+        // 2. Per-category revenue mapping → global revenue default → skip.
+        if (!code) {
+            code = pickCategoryCode(
+                map.revenueByCategory as Record<string, string> | undefined,
+                line.category || undefined,
+                map.revenue,
+            );
+            if (code) {
+                const resolved = await resolveAccountByCode(code);
+                if (resolved) accountId = resolved._id.toString();
+            }
+        }
+
+        if (!code || !accountId) {
+            console.error(
+                `Invoice: no revenue account resolved for line "${line.description}" (category=${line.category ?? "-"}); skipped that line.`,
+            );
+            continue;
+        }
+
+        const key = accountId;
+        const existing = creditByAccount.get(key);
+        if (existing) existing.amount += lineAmount;
+        else creditByAccount.set(key, { code, accountId, amount: lineAmount });
+    }
+
+    if (creditByAccount.size === 0) {
+        console.error("Invoice: no revenue account lines resolved; skipped ledger post.");
+        return;
+    }
+
+    const subtotal = Array.from(creditByAccount.values()).reduce((s, { amount }) => s + amount, 0);
+    const revenueDefaultCode = map.revenue;
+    const revenueDefaultAccount = revenueDefaultCode ? await resolveAccountByCode(revenueDefaultCode) : null;
+
+    const lines: { accountId: string; debit?: number; credit?: number; memo: string }[] = [
+        { accountId: arAccount._id.toString(), debit: total, memo: `Invoice ${invoice.invoiceNumber} — Accounts Receivable` },
+    ];
+    for (const { code, accountId, amount } of creditByAccount.values()) {
+        lines.push({ accountId, credit: amount, memo: `Invoice ${invoice.invoiceNumber} — ${code}` });
+    }
+
+    // Reconcile tax/discount so debits always equal credits (total = subtotal +
+    // tax − discount). The residual rolls into the default revenue account:
+    //   net tax   (>0) → extra credit to revenue
+    //   net discount (<0) → extra debit to revenue (contra-revenue)
+    const residual = total - subtotal;
+    if (residual > 0 && revenueDefaultAccount) {
+        lines.push({ accountId: revenueDefaultAccount._id.toString(), credit: residual, memo: `Invoice ${invoice.invoiceNumber} — tax` });
+    } else if (residual < 0 && revenueDefaultAccount) {
+        lines.push({ accountId: revenueDefaultAccount._id.toString(), debit: -residual, memo: `Invoice ${invoice.invoiceNumber} — discount` });
+    }
+
+    // Guard: never persist an unbalanced entry.
+    if (!isBalanced(lines)) {
+        console.error("Invoice: constructed journal entry is not balanced; skipped.");
+        return;
+    }
+
+    const je = await postLedgerEntryLines(user, {
+        lines,
+        memo: `Invoice ${invoice.invoiceNumber}`,
+        source: "invoice",
+        sourceId: invoice._id ? String(invoice._id) : null,
+    });
+
+    if (je) {
+        invoice.journalEntryId = je.journalEntryId as never;
+        invoice.mod_flag = true;
+        invoice.action_type = "updated";
+        await (invoice as any).save();
     }
 }
 export const createInvoice = await withAuth(_createInvoice, "billingManagement");
@@ -153,6 +297,24 @@ async function _updateInvoiceItems(
         invoice.modifiedBy = user._id;
         invoice.action_type = "updated";
         await invoice.save();
+
+        // Re-post the ledger entry: reverse the previously posted entry (if any)
+        // and create a fresh one mirroring the updated line items.
+        if (invoice.journalEntryId) {
+            try {
+                await reverseLedgerEntry(user, String(invoice.journalEntryId));
+            } catch (error) {
+                console.error("Invoice: failed to reverse prior journal entry (non-fatal):", error);
+            }
+            invoice.journalEntryId = null as never;
+        }
+        if ((Number(invoice.total) || 0) > 0) {
+            try {
+                await postInvoiceJournalEntry(user, invoice, withAmounts as unknown as IInvoiceItem[]);
+            } catch (error) {
+                console.error("Invoice: re-post to ledger after item update failed (non-fatal):", error);
+            }
+        }
 
         await History.create({
             actionType: "INVOICE_UPDATED",
