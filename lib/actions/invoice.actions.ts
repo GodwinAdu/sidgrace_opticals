@@ -122,6 +122,7 @@ async function postInvoiceJournalEntry(
     user: User,
     invoice: IInvoice,
     withAmounts: IInvoiceItem[],
+    overrideRevenueAccountId?: string | null,
 ): Promise<{ posted: boolean; reason?: string }> {
     const cents = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
     const total = cents(Number(invoice.total));
@@ -141,6 +142,23 @@ async function postInvoiceJournalEntry(
         return { posted: false, reason: `No Accounts Receivable account found in the chart of accounts (code ${arCode ?? "not set"}).` };
     }
 
+    // Optional user-chosen revenue account: overrides every line's account and
+    // also absorbs any tax/discount residual.
+    let overrideAccount: { _id: Types.ObjectId; code: string } | null = null;
+    if (overrideRevenueAccountId) {
+        if (!Types.ObjectId.isValid(overrideRevenueAccountId)) {
+            return { posted: false, reason: "The selected revenue account is not valid." };
+        }
+        const acct = await ChartAccount.findById(overrideRevenueAccountId);
+        if (!acct || acct.del_flag === true || acct.isActive === false) {
+            return { posted: false, reason: "The selected revenue account was not found or is inactive." };
+        }
+        if (acct.type !== "revenue") {
+            return { posted: false, reason: `Account ${acct.code} is not a revenue account.` };
+        }
+        overrideAccount = { _id: new Types.ObjectId(String(acct._id)), code: acct.code };
+    }
+
     // Aggregate credits by resolved revenue account id.
     const creditByAccount = new Map<string, { code: string; accountId: string; amount: number }>();
     const unresolved: string[] = [];
@@ -151,8 +169,13 @@ async function postInvoiceJournalEntry(
         let code: string | null = null;
         let accountId: string | null = null;
 
+        // 0. User-chosen account for the whole invoice.
+        if (overrideAccount) {
+            code = overrideAccount.code;
+            accountId = overrideAccount._id.toString();
+        }
         // 1. Explicit per-line account link wins.
-        if (line.accountId) {
+        if (!code && line.accountId) {
             const acct = await ChartAccount.findById(line.accountId);
             if (acct && acct.del_flag !== true) {
                 code = acct.code;
@@ -196,7 +219,9 @@ async function postInvoiceJournalEntry(
 
     const subtotal = cents(Array.from(creditByAccount.values()).reduce((s, { amount }) => s + amount, 0));
     const revenueDefaultCode = map.revenue;
-    const revenueDefaultAccount = revenueDefaultCode ? await resolveAccountByCode(revenueDefaultCode) : null;
+    const revenueDefaultAccount = overrideAccount
+        ? overrideAccount
+        : revenueDefaultCode ? await resolveAccountByCode(revenueDefaultCode) : null;
 
     const lines: { accountId: string; debit?: number; credit?: number; memo: string }[] = [
         { accountId: arAccount._id.toString(), debit: total, memo: `Invoice ${invoice.invoiceNumber} — Accounts Receivable` },
@@ -477,7 +502,7 @@ export const getPatientOutstanding = await withAuth(_getPatientOutstanding);
  * using the line items' accountId/category and the clinic's account mappings.
  * Best-effort and non-throwing — never blocks the caller.
  */
-async function _postInvoiceToLedger(user: User, invoiceId: string) {
+async function _postInvoiceToLedger(user: User, invoiceId: string, revenueAccountId?: string | null) {
     try {
         if (!user) throw new Error("User not authenticated");
         await connectToDB();
@@ -493,7 +518,7 @@ async function _postInvoiceToLedger(user: User, invoiceId: string) {
         // Post the fresh entry first, then reverse the previous one (if any), so we
         // never double-book and never leave the invoice unposted on failure.
         const priorEntryId = invoice.journalEntryId ? String(invoice.journalEntryId) : null;
-        const result = await postInvoiceJournalEntry(user, invoice, invoice.items as unknown as IInvoiceItem[]);
+        const result = await postInvoiceJournalEntry(user, invoice, invoice.items as unknown as IInvoiceItem[], revenueAccountId);
         if (!result.posted) {
             return { success: false, message: result.reason || "Could not post the invoice to the ledger." };
         }
@@ -523,3 +548,29 @@ async function _postInvoiceToLedger(user: User, invoiceId: string) {
     }
 }
 export const postInvoiceToLedger = await withAuth(_postInvoiceToLedger, "billingManagement");
+
+/**
+ * Active revenue accounts for the "Post to Ledger" picker, plus the code of the
+ * default revenue account from accounting settings (used to preselect).
+ */
+async function _listRevenueAccounts(user: User) {
+    try {
+        if (!user) throw new Error("User not authenticated");
+        await connectToDB();
+        const [accounts, settings] = await Promise.all([
+            ChartAccount.find({ type: "revenue", del_flag: { $ne: true }, isActive: { $ne: false } })
+                .select("code name")
+                .sort({ code: 1 })
+                .lean(),
+            getSettingsInternal(),
+        ]);
+        return {
+            accounts: accounts.map((a) => ({ _id: String(a._id), code: String(a.code), name: String(a.name) })),
+            defaultCode: (settings?.defaultAccounts?.revenue as string | undefined) ?? null,
+        };
+    } catch (error) {
+        console.error("Error listing revenue accounts:", error);
+        return { accounts: [], defaultCode: null };
+    }
+}
+export const listRevenueAccounts = await withAuth(_listRevenueAccounts, "billingManagement");

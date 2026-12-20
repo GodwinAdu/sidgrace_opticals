@@ -8,7 +8,14 @@ import { listChartAccounts } from '@/lib/actions/accounting/chart-account.action
 import Heading from '@/app/components/Heading'
 
 const page = async () => {
-    const accounts = (await listChartAccounts()) || []
+    // Show accounts in standard chart order (assets, liabilities, equity,
+    // revenue, expenses), then by code.
+    const typeOrder: Record<string, number> = { asset: 1, liability: 2, equity: 3, revenue: 4, expense: 5 }
+    const accounts = [...((await listChartAccounts()) || [])].sort(
+        (a: { type?: string; code?: string }, b: { type?: string; code?: string }) =>
+            (typeOrder[a.type ?? ''] ?? 9) - (typeOrder[b.type ?? ''] ?? 9) ||
+            String(a.code ?? '').localeCompare(String(b.code ?? ''), undefined, { numeric: true }),
+    )
     const isEmpty = accounts.length === 0
 
     return (
@@ -22,7 +29,7 @@ const page = async () => {
             </div>
             <Separator />
 
-            <DataTable searchKey="name" columns={columns} data={accounts} />
+            <DataTable searchKey="name" columns={columns} data={accounts} pageSize={200} />
         </>
     )
 }

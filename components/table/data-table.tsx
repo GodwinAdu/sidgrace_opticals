@@ -48,6 +48,8 @@ interface DataTableProps<TData, TValue> {
     filterGroups?: FilterGroup[];
     onFilterChange?: (filters: Record<string, string>) => void;
     isLoading?: boolean;
+    /** Rows per page (default 10). */
+    pageSize?: number;
 }
 
 export function DataTable<TData, TValue>({
@@ -55,6 +57,7 @@ export function DataTable<TData, TValue>({
     data,
     searchKey,
     isLoading,
+    pageSize = 10,
 }: DataTableProps<TData, TValue>) {
     const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
     const [sorting, setSorting] = useState<SortingState>([])
@@ -67,6 +70,7 @@ export function DataTable<TData, TValue>({
         onColumnFiltersChange: setColumnFilters,
         getCoreRowModel: getCoreRowModel(),
         getPaginationRowModel: getPaginationRowModel(),
+        initialState: { pagination: { pageIndex: 0, pageSize } },
         getSortedRowModel: getSortedRowModel(),
         getFilteredRowModel: getFilteredRowModel(),
         onColumnVisibilityChange: setColumnVisibility,
@@ -227,7 +231,10 @@ export function DataTable<TData, TValue>({
                     {table.getFilteredSelectedRowModel().rows.length} of{" "}
                     {table.getFilteredRowModel().rows.length} row(s) selected.
                 </div>
-                <div className="space-x-2">
+                <div className="flex items-center space-x-2">
+                    <span className="text-sm text-muted-foreground">
+                        Page {table.getState().pagination.pageIndex + 1} of {Math.max(table.getPageCount(), 1)}
+                    </span>
                     <Button
                         variant="outline"
                         size="sm"

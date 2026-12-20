@@ -11,7 +11,16 @@ import { printReceiptDirect } from "@/lib/print/receipt-printer";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { formatMoney } from "@/lib/utils";
-import { postInvoiceToLedger } from "@/lib/actions/invoice.actions";
+import { listRevenueAccounts, postInvoiceToLedger } from "@/lib/actions/invoice.actions";
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 interface Item { description: string; tooth?: number | null; quantity: number; unitPrice: number; amount: number; }
 interface Invoice {
@@ -246,13 +255,38 @@ export function InvoiceView({
     const print = () => window.print();
 
     const [posting, setPosting] = useState(false);
+    const [postOpen, setPostOpen] = useState(false);
+    const [loadingAccounts, setLoadingAccounts] = useState(false);
+    const [revenueAccounts, setRevenueAccounts] = useState<{ _id: string; code: string; name: string }[]>([]);
+    // "auto" = use each item's linked account / category mapping / default.
+    const [revenueAccountId, setRevenueAccountId] = useState<string>("auto");
+
+    const openPostDialog = async () => {
+        setPostOpen(true);
+        if (revenueAccounts.length) return;
+        try {
+            setLoadingAccounts(true);
+            const res = await listRevenueAccounts();
+            setRevenueAccounts(res.accounts);
+            const def = res.accounts.find((a) => a.code === res.defaultCode);
+            if (def) setRevenueAccountId(def._id);
+        } catch (e) {
+            toast.error(friendlyError(e, "Could not load revenue accounts."));
+        } finally {
+            setLoadingAccounts(false);
+        }
+    };
 
     const postToLedger = async () => {
         try {
             setPosting(true);
-            const res = await postInvoiceToLedger(invoice._id);
+            const res = await postInvoiceToLedger(
+                invoice._id,
+                revenueAccountId === "auto" ? null : revenueAccountId,
+            );
             if (res?.success) {
                 toast.success("Posted to ledger");
+                setPostOpen(false);
                 // Refresh so the linked JournalEntry reflects in the UI.
                 window.location.reload();
             } else {
@@ -394,11 +428,11 @@ export function InvoiceView({
                     <Button variant="outline" onClick={exportPdf}>
                         <FileDown className="mr-2 h-4 w-4" /> Download PDF
                     </Button>
-                    {!invoice.journalEntryId && (
+                    {(
                         <>
                             <Button
                                 variant="outline"
-                                onClick={postToLedger}
+                                onClick={openPostDialog}
                                 disabled={posting || invoice.total <= 0}
                                 className="text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-900/20"
                             >
@@ -408,15 +442,58 @@ export function InvoiceView({
                                     </>
                                 ) : (
                                     <>
-                                        <CheckCircle2 className="mr-2 h-4 w-4" /> Post to Ledger
+                                        <CheckCircle2 className="mr-2 h-4 w-4" />
+                                        {invoice.journalEntryId ? "Re-post to Ledger" : "Post to Ledger"}
                                     </>
                                 )}
                             </Button>
                             <p className="text-xs text-muted-foreground mt-1">
-                                Link this invoice to the chart of accounts and post a balanced journal entry.
+                                {invoice.journalEntryId
+                                    ? "Already posted. Re-posting reverses the old entry and posts to the account you choose."
+                                    : "Link this invoice to the chart of accounts and post a balanced journal entry."}
                             </p>
                         </>
                     )}
+                    <Dialog open={postOpen} onOpenChange={(o) => !posting && setPostOpen(o)}>
+                        <DialogContent className="print:hidden">
+                            <DialogHeader>
+                                <DialogTitle>
+                                    {invoice.journalEntryId ? "Re-post" : "Post"} {invoice.invoiceNumber} to the ledger
+                                </DialogTitle>
+                                <DialogDescription>
+                                    Debit Accounts Receivable {formatMoney(invoice.total, currency)} and credit the revenue account below.
+                                </DialogDescription>
+                            </DialogHeader>
+                            <div className="space-y-2">
+                                <label className="text-sm font-medium">Revenue account</label>
+                                <Select value={revenueAccountId} onValueChange={setRevenueAccountId} disabled={loadingAccounts || posting}>
+                                    <SelectTrigger className="w-full">
+                                        <SelectValue placeholder={loadingAccounts ? "Loading…" : "Choose an account"} />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="auto">Automatic (per item / category mapping)</SelectItem>
+                                        {revenueAccounts.map((a) => (
+                                            <SelectItem key={a._id} value={a._id}>
+                                                {a.code} · {a.name}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                                {!loadingAccounts && revenueAccounts.length === 0 ? (
+                                    <p className="text-xs text-amber-600">No active revenue accounts found in the chart of accounts.</p>
+                                ) : null}
+                            </div>
+                            <DialogFooter>
+                                <Button variant="outline" onClick={() => setPostOpen(false)} disabled={posting}>
+                                    Cancel
+                                </Button>
+                                <Button onClick={postToLedger} disabled={posting || loadingAccounts}>
+                                    {posting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                                    Post
+                                </Button>
+                            </DialogFooter>
+                        </DialogContent>
+                    </Dialog>
                 </div>
             </CardContent>
         </Card>
