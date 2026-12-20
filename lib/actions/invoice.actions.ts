@@ -12,7 +12,8 @@ import { deleteDocument } from "./trash.actions";
 import { computeInvoiceTotals } from "../finance/calc";
 import { nextSequence, nextUniqueNumber } from "../models/counter.models";
 import { getSettingsInternal } from "./accounting/accounting-settings.actions";
-import { postLedgerEntryLines, resolveAccountByCode, pickCategoryCode, reverseLedgerEntry } from "./accounting/bridge.actions";
+import { postLedgerEntryLines, resolveAccountByCode, reverseLedgerEntry } from "./accounting/bridge.actions";
+import { pickCategoryCode } from "../accounting/category-code";
 import { isBalanced } from "../accounting/ledger";
 
 interface InvoiceItemInput {

@@ -46,3 +46,7 @@ next-env.d.ts
 
 # scratch tsc output
 tsc-*.txt
+
+build.log
+server.log
+.next
