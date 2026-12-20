@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import "./models/register";
 
 // Environment variable for MongoDB connection string.
 const MONGODB_URL = process.env.MONGODB_URL!;

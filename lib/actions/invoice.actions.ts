@@ -122,14 +122,15 @@ async function postInvoiceJournalEntry(
     user: User,
     invoice: IInvoice,
     withAmounts: IInvoiceItem[],
-): Promise<void> {
-    const total = Number(invoice.total) || 0;
-    if (!(total > 0)) return; // nothing to post for a zero/free invoice
+): Promise<{ posted: boolean; reason?: string }> {
+    const cents = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
+    const total = cents(Number(invoice.total));
+    if (!(total > 0)) return { posted: false, reason: "Invoice total is zero; nothing to post." };
 
     const settings = await getSettingsInternal();
     if (!settings) {
         console.error("Invoice: accounting settings unavailable; skipped ledger post.");
-        return;
+        return { posted: false, reason: "Accounting settings are not configured." };
     }
 
     const map = settings.defaultAccounts || {};
@@ -137,13 +138,14 @@ async function postInvoiceJournalEntry(
     const arAccount = await resolveAccountByCode(arCode);
     if (!arAccount) {
         console.error(`Invoice: no Accounts Receivable account (code ${arCode ?? "?"}); skipped ledger post.`);
-        return;
+        return { posted: false, reason: `No Accounts Receivable account found in the chart of accounts (code ${arCode ?? "not set"}).` };
     }
 
     // Aggregate credits by resolved revenue account id.
     const creditByAccount = new Map<string, { code: string; accountId: string; amount: number }>();
+    const unresolved: string[] = [];
     for (const line of withAmounts) {
-        const lineAmount = Number(line.amount) || 0;
+        const lineAmount = cents(Number(line.amount));
         if (!(lineAmount > 0)) continue;
 
         let code: string | null = null;
@@ -174,21 +176,25 @@ async function postInvoiceJournalEntry(
             console.error(
                 `Invoice: no revenue account resolved for line "${line.description}" (category=${line.category ?? "-"}); skipped that line.`,
             );
+            unresolved.push(line.description || "(item)");
             continue;
         }
 
         const key = accountId;
         const existing = creditByAccount.get(key);
-        if (existing) existing.amount += lineAmount;
+        if (existing) existing.amount = cents(existing.amount + lineAmount);
         else creditByAccount.set(key, { code, accountId, amount: lineAmount });
     }
 
     if (creditByAccount.size === 0) {
         console.error("Invoice: no revenue account lines resolved; skipped ledger post.");
-        return;
+        return { posted: false, reason: "No revenue account could be resolved for the invoice items. Link the items to a revenue account or set the default revenue account in accounting settings." };
+    }
+    if (unresolved.length) {
+        return { posted: false, reason: `No revenue account resolved for: ${unresolved.join(", ")}. Link these items to a revenue account.` };
     }
 
-    const subtotal = Array.from(creditByAccount.values()).reduce((s, { amount }) => s + amount, 0);
+    const subtotal = cents(Array.from(creditByAccount.values()).reduce((s, { amount }) => s + amount, 0));
     const revenueDefaultCode = map.revenue;
     const revenueDefaultAccount = revenueDefaultCode ? await resolveAccountByCode(revenueDefaultCode) : null;
 
@@ -203,7 +209,10 @@ async function postInvoiceJournalEntry(
     // tax − discount). The residual rolls into the default revenue account:
     //   net tax   (>0) → extra credit to revenue
     //   net discount (<0) → extra debit to revenue (contra-revenue)
-    const residual = total - subtotal;
+    const residual = cents(total - subtotal);
+    if (residual !== 0 && !revenueDefaultAccount) {
+        return { posted: false, reason: `Default revenue account (code ${revenueDefaultCode ?? "not set"}) not found; it is needed for tax/discount.` };
+    }
     if (residual > 0 && revenueDefaultAccount) {
         lines.push({ accountId: revenueDefaultAccount._id.toString(), credit: residual, memo: `Invoice ${invoice.invoiceNumber} — tax` });
     } else if (residual < 0 && revenueDefaultAccount) {
@@ -213,7 +222,7 @@ async function postInvoiceJournalEntry(
     // Guard: never persist an unbalanced entry.
     if (!isBalanced(lines)) {
         console.error("Invoice: constructed journal entry is not balanced; skipped.");
-        return;
+        return { posted: false, reason: "The journal entry would not balance (debits and credits differ)." };
     }
 
     const je = await postLedgerEntryLines(user, {
@@ -228,7 +237,9 @@ async function postInvoiceJournalEntry(
         invoice.mod_flag = true;
         invoice.action_type = "updated";
         await (invoice as any).save();
+        return { posted: true };
     }
+    return { posted: false, reason: "The ledger rejected the entry (the accounting period may be closed; see the server log)." };
 }
 export const createInvoice = await withAuth(_createInvoice, "billingManagement");
 
@@ -301,19 +312,27 @@ async function _updateInvoiceItems(
 
         // Re-post the ledger entry: reverse the previously posted entry (if any)
         // and create a fresh one mirroring the updated line items.
-        if (invoice.journalEntryId) {
+        // Post the new entry first; only reverse the old one once the new one
+        // exists, so a failed re-post never leaves the invoice off the books.
+        const priorEntryId = invoice.journalEntryId ? String(invoice.journalEntryId) : null;
+        const hasTotal = (Number(invoice.total) || 0) > 0;
+        let reposted = false;
+        if (hasTotal) {
             try {
-                await reverseLedgerEntry(user, String(invoice.journalEntryId));
+                reposted = (await postInvoiceJournalEntry(user, invoice, withAmounts as unknown as IInvoiceItem[])).posted;
+            } catch (error) {
+                console.error("Invoice: re-post to ledger after item update failed (non-fatal):", error);
+            }
+        }
+        if (priorEntryId && (reposted || !hasTotal)) {
+            try {
+                await reverseLedgerEntry(user, priorEntryId);
             } catch (error) {
                 console.error("Invoice: failed to reverse prior journal entry (non-fatal):", error);
             }
-            invoice.journalEntryId = null as never;
-        }
-        if ((Number(invoice.total) || 0) > 0) {
-            try {
-                await postInvoiceJournalEntry(user, invoice, withAmounts as unknown as IInvoiceItem[]);
-            } catch (error) {
-                console.error("Invoice: re-post to ledger after item update failed (non-fatal):", error);
+            if (!reposted) {
+                invoice.journalEntryId = null as never;
+                await invoice.save();
             }
         }
 
@@ -464,24 +483,27 @@ async function _postInvoiceToLedger(user: User, invoiceId: string) {
         await connectToDB();
 
         const invoice = await Invoice.findById(invoiceId);
-        if (!invoice) throw new Error("Invoice not found");
+        if (!invoice) return { success: false, message: "Invoice not found." };
 
         const total = Number(invoice.total) || 0;
         if (!(total > 0)) {
-            return { success: true, message: "Zero-total invoice; nothing to post." };
+            return { success: false, message: "This invoice has a zero total; there is nothing to post." };
         }
 
-        // Reverse any previously posted entry so we don't double-book.
-        if (invoice.journalEntryId) {
+        // Post the fresh entry first, then reverse the previous one (if any), so we
+        // never double-book and never leave the invoice unposted on failure.
+        const priorEntryId = invoice.journalEntryId ? String(invoice.journalEntryId) : null;
+        const result = await postInvoiceJournalEntry(user, invoice, invoice.items as unknown as IInvoiceItem[]);
+        if (!result.posted) {
+            return { success: false, message: result.reason || "Could not post the invoice to the ledger." };
+        }
+        if (priorEntryId) {
             try {
-                await reverseLedgerEntry(user, String(invoice.journalEntryId));
+                await reverseLedgerEntry(user, priorEntryId);
             } catch (error) {
                 console.error("Invoice: failed to reverse prior journal entry (non-fatal):", error);
             }
-            invoice.journalEntryId = null as never;
         }
-
-        await postInvoiceJournalEntry(user, invoice, invoice.items as unknown as IInvoiceItem[]);
 
         await History.create({
             actionType: "INVOICE_LEDGER_POSTED",
@@ -497,7 +519,7 @@ async function _postInvoiceToLedger(user: User, invoiceId: string) {
         return { success: true, message: "Invoice posted to the ledger." };
     } catch (error) {
         console.error("Error posting invoice to ledger:", error);
-        throw error;
+        return { success: false, message: error instanceof Error ? error.message : "Could not post the invoice to the ledger." };
     }
 }
 export const postInvoiceToLedger = await withAuth(_postInvoiceToLedger, "billingManagement");

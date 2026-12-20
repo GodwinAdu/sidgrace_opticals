@@ -9,6 +9,7 @@ import { getSettingsInternal } from "./accounting-settings.actions";
 import { nextSequence } from "../../models/counter.models";
 import { isBalanced, type JournalLineInput } from "../../accounting/ledger";
 import type { LedgerLineInput } from "../../inventory/postings";
+import { pickCategoryCode } from "../../accounting/category-code";
 
 /**
  * Input for {@link postLedgerEntryLines}: an explicit set of per-account
