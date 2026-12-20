@@ -25,6 +25,12 @@ const TYPE_LABEL: Record<string, string> = {
     expense: "Expense",
 }
 
+/** "operating-revenue" -> "Operating Revenue" (the reporting group statements subtotal by). */
+export const groupLabel = (subtype?: string) =>
+    subtype
+        ? subtype.split(/[-_\s]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ")
+        : "";
+
 export const columns: ColumnDef<ChartAccountRow>[] = [
     {
         accessorKey: "code",
@@ -47,6 +53,18 @@ export const columns: ColumnDef<ChartAccountRow>[] = [
         accessorKey: "type",
         header: "Type",
         cell: ({ row }) => <span>{TYPE_LABEL[row.original.type] ?? row.original.type}</span>,
+    },
+    {
+        accessorKey: "subtype",
+        header: "Group",
+        cell: ({ row }) => {
+            const label = groupLabel(row.original.subtype);
+            return label ? (
+                <Badge variant="outline" className="font-normal">{label}</Badge>
+            ) : (
+                <span className="text-muted-foreground">-</span>
+            );
+        },
     },
     {
         accessorKey: "normalBalance",
